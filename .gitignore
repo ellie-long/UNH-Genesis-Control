@@ -17,3 +17,6 @@ last.yaml
 .DS_Store
 .coverage
 htmlcov/
+
+# Companion NMR estimator run outputs
+nmr_estimators/runs/
