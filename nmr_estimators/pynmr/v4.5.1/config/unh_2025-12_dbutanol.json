@@ -1,0 +1,136 @@
+{
+ "version": "V4.3-UNH",
+ "config_id": "unh_2025-12_dbutanol_v1",
+ "material": "irradiated d-butanol (Dec 2025, 13th/15th)",
+ "grid": {
+  "f0_mhz": 31.5,
+  "f1_mhz": 31.9,
+  "npts": 451
+ },
+ "classifier": {
+  "phase_ratio_min": 20.0,
+  "operating_ratio_max": 2.0
+ },
+ "scatter_window": 31,
+ "abs_scale_status": "UNVERIFIED: no TE reference",
+ "modes": {
+  "Operating": {
+   "calibration_file": "calib_Operating_fromPhase_tunefix.json",
+   "fixed_circuit": {
+    "reference_hz": 31700000.0,
+    "drive_v": 0.382652652,
+    "drive_resistance_ohm": 619,
+    "input_resistance_ohm": 50,
+    "damping_resistance_ohm": 10,
+    "coil_resistance_ohm": 0.35,
+    "coil_inductance_h": 3e-08,
+    "tune_capacitance_f": 4.999999999999999e-11,
+    "stray_capacitance_f": 0.0,
+    "cable_resistance_ohm_per_m": 3.43,
+    "cable_inductance_h_per_m": 2.133918035950722e-07,
+    "cable_conductance_s_per_m": 0,
+    "cable_capacitance_f_per_m": 8.535672143802888e-11,
+    "cable_length_m": 2.9543470590304812,
+    "filling_factor": 0.098563235,
+    "susceptibility_scale_cgs": 1.0,
+    "detector_gain": 1.0,
+    "detector_phase_rad": 0.0,
+    "detector_phase_slope_rad_per_hz": 0,
+    "detector_phase_curvature_rad_per_hz2": 0,
+    "dc_offset_v": 0.0
+   },
+   "params": {
+    "center_mhz": 31.698,
+    "split_mhz": 0.0654616072532218,
+    "g": 0.021235151819206998,
+    "eta": 0.037167411526780526,
+    "P_model": -0.05763245960159091,
+    "log10_signal_scale_cgs": -0.5298027315546276,
+    "log10_tune_capacitance_pf": 2.3983999999991577,
+    "phase_slope_rad_per_mhz": -0.530348541243701,
+    "phase_curvature_rad_per_mhz2": 0.025346290825162137,
+    "od_split_ratio": 1.3205878923184584,
+    "eta_od": 0.06565885235298828,
+    "od_fraction": 0.05857227221415843
+   },
+   "nphi": 64,
+   "sigma_sweep": 0.00035529285336429204,
+   "phase_bound": 2.0,
+   "branches": [
+    [
+     0.9964553886689848,
+     -0.0027196051346739
+    ],
+    [
+     0.999842445808838,
+     -0.0024870248187236
+    ]
+   ],
+   "coefnorm_ref": 4323.466913682992,
+   "qrms_ref": 10.62542063436344,
+   "sigma_model_pp": 0.89,
+   "sigma_model_conservative_pp": null,
+   "lowP_abs_pct": 7.6,
+   "lowP_sigma_pp": 1.61
+  },
+  "Phase": {
+   "calibration_file": "calib_Phase_s0_p_K8_sc.json",
+   "fixed_circuit": {
+    "reference_hz": 31700000.0,
+    "drive_v": 0.382652652,
+    "drive_resistance_ohm": 619,
+    "input_resistance_ohm": 50,
+    "damping_resistance_ohm": 10,
+    "coil_resistance_ohm": 0.35,
+    "coil_inductance_h": 3e-08,
+    "tune_capacitance_f": 4.999999999999999e-11,
+    "stray_capacitance_f": 0.0,
+    "cable_resistance_ohm_per_m": 3.43,
+    "cable_inductance_h_per_m": 2.133918035950722e-07,
+    "cable_conductance_s_per_m": 0,
+    "cable_capacitance_f_per_m": 8.535672143802888e-11,
+    "cable_length_m": 3.8661303386323227,
+    "filling_factor": 0.098563235,
+    "susceptibility_scale_cgs": 1.0,
+    "detector_gain": 1.0,
+    "detector_phase_rad": 0.0,
+    "detector_phase_slope_rad_per_hz": 0,
+    "detector_phase_curvature_rad_per_hz2": 0,
+    "dc_offset_v": 0.0
+   },
+   "params": {
+    "center_mhz": 31.698,
+    "split_mhz": 0.06553639450077553,
+    "g": 0.022104879083802202,
+    "eta": 0.033414811466119444,
+    "P_model": 0.3527372381862488,
+    "log10_signal_scale_cgs": -2.021199588416848,
+    "log10_tune_capacitance_pf": 2.460893246158627,
+    "phase_slope_rad_per_mhz": -0.5411236329141637,
+    "phase_curvature_rad_per_mhz2": -0.054570255377576184,
+    "od_split_ratio": 2.2074999316851676,
+    "eta_od": 0.44168393417319396,
+    "od_fraction": 0.22255608847258557
+   },
+   "nphi": 64,
+   "sigma_sweep": 6.657958069862256e-05,
+   "phase_bound": 0.6,
+   "branches": [
+    [
+     -0.3971077071734429,
+     -0.0029061419906286
+    ],
+    [
+     -0.3974147187380021,
+     -0.0028960814520498
+    ]
+   ],
+   "coefnorm_ref": 7926.754009161221,
+   "qrms_ref": 4.4519398033056925,
+   "sigma_model_pp": 0.59,
+   "sigma_model_conservative_pp": 2.4,
+   "lowP_abs_pct": null,
+   "lowP_sigma_pp": 0.0
+  }
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "version": "1.9.0",
+ "frozen": "2026-12-04",
+ "label": "AI-cal2-1.9.0",
+ "training": "simulation only (known simulated P); no real-data labels",
+ "primary": {
+  "Phase": [
+   "aical2_Phase_mixC.pt",
+   "aical2_Phase_mixD.pt"
+  ],
+  "Operating": [
+   "aical2_Operating_mixA.pt",
+   "aical2_Operating_mixB.pt"
+  ]
+ },
+ "crosscheck": {
+  "Phase": [
+   "aical2_Phase_ideal2.pt"
+  ]
+ },
+ "sha256": {
+  "README.md": "9691efd7879ce0c1030191eba28a6b55b9e6cf765a40d2e08f5c26a8216e115e",
+  "ai18.py": "d654506f9fdb768e8c6b2c6a59b13e294c9c6fddb838558c79d7927fd299d4dc",
+  "aical2_Operating_eq3.pt": "6d0201170628a484f0c429229e1feaa96bd293f39f598ef96b2a67af8a86e8b5",
+  "aical2_Operating_mixA.pt": "2e62d36c6be85fd8fbc66a51b1e546614b6afb1cde443150dd218ba36d28e2cf",
+  "aical2_Operating_mixB.pt": "5307115d214d5dfe0e7596c134c6f543f99bc1c4d2d4904acf5e46a91cd5a8cc",
+  "aical2_Operating_v3.pt": "fe83dd84cd2916ad3149787a30f845a56cd9cffbb28ed8f26aeb2f8cca72512a",
+  "aical2_Phase_ideal2.pt": "f8abacc4351ef3b79c8e206b375e20d8d7694f6fd56199dce0cac0b89b036928",
+  "aical2_Phase_mixC.pt": "bc987917fa0a90c721cded3b57093ae2d68c7eb5d6e665ac3f2facd6e89d91f7",
+  "aical2_Phase_mixD.pt": "0a87eda30240748637e1cec7edcd02ae46d4c7ff55f7108660611591cbeddbf0",
+  "aical2_Phase_v3.pt": "ecca4873393ef5b23eeacbf1193e442c7f8c11d007cf942c04611fe4bd00f758",
+  "aical2_online.py": "d7122184e7e06bf18350f1e73fe8bfed1a8275aed1c3770ef408ec2fdd95e970",
+  "test_parity.py": "8f47955aaaa53ea07ff74d5ffa2fe0f1e7a6e3fa95af55bbf15a54198dcd5966",
+  "validation_round3.json": "979c51c18f6c1b26872a93a5b7725811ef6572d5b5bbf6ffd556beb76ea25c5d"
+ },
+ "gn": {
+  "aical2_Operating_eq3.pt": 0,
+  "aical2_Operating_v3.pt": 0,
+  "aical2_Phase_ideal2.pt": 1,
+  "aical2_Phase_v3.pt": 0,
+  "aical2_Phase_mixC.pt": 1,
+  "aical2_Phase_mixD.pt": 1,
+  "aical2_Operating_mixA.pt": 0,
+  "aical2_Operating_mixB.pt": 0
+ },
+ "note_paths": "ai18.py/aical2_online.py read data from the installed unh_pol_estimator (or $UNH_DATA) and weights from this folder (or $AI18_DIR); parity re-verified after the path change; v1.9.0: Phase primary = mean of mixC+mixD (fine-tuned from ideal2 on cal5 robust + cal4 drift [+cal3 Q-mismatch for mixD]); single model beats V4.5.0 in all 4 combined Phase scenarios; Operating primary = mean of mixA (eq3 fine-tuned on cal3+cal4) and mixB (eq3 fine-tuned on cal4)"
+}

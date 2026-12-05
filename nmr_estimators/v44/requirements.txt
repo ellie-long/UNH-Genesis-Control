@@ -1,0 +1,4 @@
+numpy
+scipy
+# optional: EPICS PVs under the V4.3 prefix (--epics-prefix)
+# softioc~=4.7.2

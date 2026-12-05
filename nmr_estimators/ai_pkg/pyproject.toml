@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "unh_pol_estimator"
+version = "1.7.0"
+description = "Simulation-trained deuteron vector-polarization estimator for UNH d-butanol Q-meter NMR sweeps (frozen)"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.21", "scipy>=1.7", "torch>=1.12", "pandas>=1.3", "matplotlib>=3.3"]
+
+[tool.setuptools]
+packages = ["unh_pol_estimator"]
+
+[tool.setuptools.package-data]
+unh_pol_estimator = ["data/*", "data/blind/*"]

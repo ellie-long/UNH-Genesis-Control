@@ -1,0 +1,34 @@
+{
+ "version": "V4.5.1",
+ "frozen": "2026-12-04",
+ "base": "V4.5.0 (V4.4 frozen, unchanged; subclassed)",
+ "method": {
+  "Operating": "free-Q fit with nominal circuit",
+  "Phase": "circuit block calibration on 20 equilibrium sweeps, then per-sweep free-Q; V4.4 fallback while calibrating"
+ },
+ "sha256": {
+  "./config/unh_2025-12_dbutanol.json": "17df44a8394fa3ea421e1cd1ab331f3f8960e04b6bc779faf7749ba08e69a316",
+  "./config/unh_2025-12_dbutanol_v44.json": "68465e2eab9581b4d0016c8db9034b31c1734d70aa9c3aedb291c795a67f9b69",
+  "./config/unh_2025-12_dbutanol_v45.json": "161baa18e34ec76b3726f9cb994f003bc65ed3690540abba802df4240631dc43",
+  "./requirements.txt": "125f84add9518415f5742770b9eed4c2b75b25bc0bbde87bc3eacc7dc2c0d287",
+  "./tests/test_calibrate.py": "f9a74246f851fff8ad5d56110d725a8dcb7e03a2125adb5c46b054fd7ab51bb0",
+  "./tests/test_estimator.py": "5cb731c8f62dbeaadd1472bb27de991c7639b06f3e15412250670e99982532da",
+  "./tests/test_sinks.py": "f10e21194a602c43e1c50517d674cd11c9b0fc5382ebf79005f02046984e31ef",
+  "./tests/test_v44.py": "300a82fffb31400d78ef1ad023f6b4805a1c618bf03c29723b1ea540929a1032",
+  "./tools/live_plot.py": "cd731619f0713ea0811ff81e8d0ae35bb35eb8013343d8a8f8eb6cc18f2afc83",
+  "./v43_online/__init__.py": "b289bf85f675ac8087707eabd0c4f6ddfbc4e3e425e94e1e5ca47c3fc8c562e7",
+  "./v43_online/assets/seed_fits.json": "b92815564e7586af824ff633888786acb7f803c69f3db8a1c4a115853667088e",
+  "./v43_online/calibrate.py": "427fca4ca5f57f49777bed21d332b84c7f1b2eb5586ee89e8cf81b4528219712",
+  "./v43_online/estimator.py": "7cd722b69b98129e01cee465115896e40c8f21d4e3b91046eeb80eaf64431dce",
+  "./v43_online/inversion.py": "bc04965099b7d090ca16d63fc91b8d810d146eb556aadacff10dd579bfe12a64",
+  "./v43_online/listener.py": "c3ea37d0907b12a160831dae3879e7f6627ae795dd1b7339577e3e6310511aef",
+  "./v43_online/model/__init__.py": "26ca9de8fd3504536066cddf30883f3ba82297357c463ded40a1e54cfe7f0016",
+  "./v43_online/model/circuit.py": "e9fe63030e1a6356f4f4ebf565d56bfc506ad06efedecfb68b652dbd14946368",
+  "./v43_online/model/fastmodel.py": "91fd14894d88daf9c53c0c0a3ced0509368a68de30f21c19f2503457a16e9b09",
+  "./v43_online/model/lineshape.py": "81b653731a06f166c965b39eb8787cd0abe57cb2784d124d77c9b797d4541521",
+  "./v43_online/sinks.py": "f42a56d16c704a8726bf9aea6b3a91ca4276711d4b712d92ae89718990de35b2",
+  "./v43_online/v44.py": "9653494fe42c24f9910c3d328985efe2be25cad9bbe76be8c3ef3b19dee5b9e9",
+  "./v43_online/v45.py": "f3bfb7e8c9e75d8f93b8c0eb6d1fe16c8b92ffe6c079d67e5f86e315095ac9be"
+ },
+ "change_from_V4.5.0": "Phase calibration block admits only sweeps with |P_V4.4| >= cal_min_abs_P (0.05 = 5 %); unpolarized Phase sweeps (no line) no longer enter the circuit calibration"
+}

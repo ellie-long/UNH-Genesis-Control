@@ -1,0 +1,177 @@
+{
+  "version": "V4.4",
+  "config_id": "unh_2025-12_dbutanol_v1_v44",
+  "material": "irradiated d-butanol (Dec 2025, 13th/15th)",
+  "grid": {
+    "f0_mhz": 31.5,
+    "f1_mhz": 31.9,
+    "npts": 451
+  },
+  "classifier": {
+    "phase_ratio_min": 20.0,
+    "operating_ratio_max": 2.0
+  },
+  "scatter_window": 31,
+  "abs_scale_status": "UNVERIFIED: no TE reference",
+  "modes": {
+    "Operating": {
+      "calibration_file": "calib_Operating_fromPhase_tunefix.json",
+      "fixed_circuit": {
+        "reference_hz": 31700000.0,
+        "drive_v": 0.382652652,
+        "drive_resistance_ohm": 619,
+        "input_resistance_ohm": 50,
+        "damping_resistance_ohm": 10,
+        "coil_resistance_ohm": 0.35,
+        "coil_inductance_h": 3e-08,
+        "tune_capacitance_f": 4.999999999999999e-11,
+        "stray_capacitance_f": 0.0,
+        "cable_resistance_ohm_per_m": 3.43,
+        "cable_inductance_h_per_m": 2.133918035950722e-07,
+        "cable_conductance_s_per_m": 0,
+        "cable_capacitance_f_per_m": 8.535672143802888e-11,
+        "cable_length_m": 2.9543470590304812,
+        "filling_factor": 0.098563235,
+        "susceptibility_scale_cgs": 1.0,
+        "detector_gain": 1.0,
+        "detector_phase_rad": 0.0,
+        "detector_phase_slope_rad_per_hz": 0,
+        "detector_phase_curvature_rad_per_hz2": 0,
+        "dc_offset_v": 0.0
+      },
+      "params": {
+        "center_mhz": 31.695595279222537,
+        "split_mhz": 0.06544068538004282,
+        "g": 0.016866291719058395,
+        "eta": 0.036927525855652274,
+        "P_model": -0.05763245960159091,
+        "log10_signal_scale_cgs": -0.524149336030403,
+        "log10_tune_capacitance_pf": 2.3983999999991577,
+        "phase_slope_rad_per_mhz": -0.530348541243701,
+        "phase_curvature_rad_per_mhz2": 0.025346290825162137,
+        "od_split_ratio": 1.3077011647944194,
+        "eta_od": 0.06685729518441964,
+        "od_fraction": 0.08000001244263641,
+        "g_od_ratio": 2.8320588599984062,
+        "gauss_mhz": 0.0009760654851646573
+      },
+      "nphi": 64,
+      "sigma_sweep": 0.00035529285336429204,
+      "phase_bound": 2.0,
+      "branches": [
+        [
+          0.9918641728756658,
+          -0.0002989006870024114
+        ]
+      ],
+      "coefnorm_ref": 4323.466913682992,
+      "qrms_ref": 10.62542063436344,
+      "sigma_model_pp": 0.89,
+      "sigma_model_conservative_pp": null,
+      "lowP_abs_pct": 7.6,
+      "lowP_sigma_pp": 1.61,
+      "nuisance_prior": [
+        0.0011,
+        0.0005,
+        0.0045
+      ],
+      "nuisance_hard": [
+        0.021189299069938092,
+        0.05,
+        0.2
+      ],
+      "sigma_qviol_pp": 0.11,
+      "dP_circ_flag_pp": 1.0
+    },
+    "Phase": {
+      "calibration_file": "calib_Phase_s0_p_K8_sc.json",
+      "fixed_circuit": {
+        "reference_hz": 31700000.0,
+        "drive_v": 0.382652652,
+        "drive_resistance_ohm": 619,
+        "input_resistance_ohm": 50,
+        "damping_resistance_ohm": 10,
+        "coil_resistance_ohm": 0.35,
+        "coil_inductance_h": 3e-08,
+        "tune_capacitance_f": 4.999999999999999e-11,
+        "stray_capacitance_f": 0.0,
+        "cable_resistance_ohm_per_m": 3.43,
+        "cable_inductance_h_per_m": 2.133918035950722e-07,
+        "cable_conductance_s_per_m": 0,
+        "cable_capacitance_f_per_m": 8.535672143802888e-11,
+        "cable_length_m": 3.8661303386323227,
+        "filling_factor": 0.098563235,
+        "susceptibility_scale_cgs": 1.0,
+        "detector_gain": 1.0,
+        "detector_phase_rad": 0.0,
+        "detector_phase_slope_rad_per_hz": 0,
+        "detector_phase_curvature_rad_per_hz2": 0,
+        "dc_offset_v": 0.0
+      },
+      "params": {
+        "center_mhz": 31.695595279222537,
+        "split_mhz": 0.06544068538004282,
+        "g": 0.016866291719058395,
+        "eta": 0.036927525855652274,
+        "P_model": 0.3527372381862488,
+        "log10_signal_scale_cgs": -2.102213445014181,
+        "log10_tune_capacitance_pf": 2.460893246158627,
+        "phase_slope_rad_per_mhz": -0.5411236329141637,
+        "phase_curvature_rad_per_mhz2": -0.054570255377576184,
+        "od_split_ratio": 1.3077011647944194,
+        "eta_od": 0.06685729518441964,
+        "od_fraction": 0.08000001244263641,
+        "g_od_ratio": 2.8320588599984062,
+        "gauss_mhz": 0.0009760654851646573
+      },
+      "nphi": 64,
+      "sigma_sweep": 6.657958069862256e-05,
+      "phase_bound": 0.6,
+      "branches": [
+        [
+          -0.3861171511951139,
+          -0.0005333266286134934
+        ]
+      ],
+      "coefnorm_ref": 7926.754009161221,
+      "qrms_ref": 4.4519398033056925,
+      "sigma_model_pp": 0.59,
+      "sigma_model_conservative_pp": 2.4,
+      "lowP_abs_pct": null,
+      "lowP_sigma_pp": 0.0,
+      "nuisance_prior": [
+        0.0011,
+        0.0005,
+        0.0045
+      ],
+      "nuisance_hard": [
+        0.021189299069938092,
+        0.05,
+        0.2
+      ],
+      "sigma_qviol_pp": 0.11,
+      "dP_circ_flag_pp": 1.0
+    }
+  },
+  "v44": {
+    "domains_source": "physical domain table (Dec 2025)",
+    "shared_lineshape": {
+      "center_mhz": 31.695595279222537,
+      "split_mhz": 0.06544068538004282,
+      "g": 0.016866291719058395,
+      "eta": 0.036927525855652274,
+      "od_split_ratio": 1.3077011647944194,
+      "eta_od": 0.06685729518441964,
+      "od_fraction": 0.08000001244263641,
+      "g_od_ratio": 2.8320588599984062,
+      "gauss_mhz": 0.0009760654851646573
+    },
+    "shared_fit_qrms": {
+      "Phase": 4.204703542447697,
+      "Operating": 9.681094648472545
+    },
+    "nuisance_prior_source": "Phase-mode baseline fluctuation, 10-sweep means, Dec 15 2025",
+    "notes": "circuit per mode from V4.3 calibration; material shared between modes",
+    "sigma_qviol_source": "validation: dP/d(Q/Q(P)) = 0.037 pp per 1% (both modes, calibrated circuit) x 3% spread of Q_free/Q(P) at equilibrium (Dec 2025)"
+  }
+}
