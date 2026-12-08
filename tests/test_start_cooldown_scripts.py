@@ -65,6 +65,75 @@ def test_every_script_parses():
         assert out.returncode == 0, f"{script.name}: {out.stderr}"
 
 
+@pytest.mark.parametrize("action", ["start", "stop"])
+@pytest.mark.parametrize("recorder_result", [0, 1])
+def test_subsystem_archive_commands_and_failures(tmp_path, action, recorder_result):
+    """Exercise the actual shell steps without touching recorders or hardware."""
+    genesis = tmp_path / "Genesis checkout"
+    (genesis / "archive_2").mkdir(parents=True)
+    marker = genesis / "arguments.txt"
+    (genesis / "archive_2/run.py").write_text(
+        "import sys\nfrom pathlib import Path\n"
+        f"Path({str(marker)!r}).write_text('|'.join(sys.argv[1:]))\n"
+        f"raise SystemExit({recorder_result})\n"
+    )
+    text = (ROOT / "start_cooldown" / f"{action}.sh").read_text()
+    if action == "start":
+        block = text.split('step "6. Subsystem archivers', 1)[1]
+        block = 'step "6. Subsystem archivers' + block.split("if ((want_pynmr)); then", 1)[0]
+    else:
+        block = text.split('step "3. Subsystem archivers', 1)[1]
+        block = 'step "3. Subsystem archivers' + block.split('step "4. Cryo stack"', 1)[0]
+        block += '\necho CONTINUED_HARDWARE_SHUTDOWN\nexit "$archive_failed"\n'
+    env = dict(os.environ, ROOT=str(genesis), PY=sys.executable)
+    result = subprocess.run(
+        ["bash", "-c", 'set -uo pipefail\nstep() { :; }\n' + block],
+        env=env, capture_output=True, text=True, timeout=10,
+    )
+    assert marker.read_text() == f"all|{action}"  # startup allows the automatic GUI
+    assert result.returncode == recorder_result
+    if recorder_result:
+        assert "[FAIL]" in result.stdout
+    if action == "stop":
+        assert "CONTINUED_HARDWARE_SHUTDOWN" in result.stdout
+
+
+def test_legacy_logging_is_not_started_or_required_for_hardware_readiness():
+    cryo = (ROOT / "scripts/cryo_physical.sh").read_text()
+    for name in ("NAMES", "START_ORDER"):
+        members = re.search(rf"^{name}=\(\n(.*?)^\)", cryo, re.M | re.S).group(1).split()
+        assert "archiver" not in members
+    verify = cryo.split("verify_epics_surface()", 1)[1].split("show_status()", 1)[0]
+    assert "Archive_Status" not in verify
+    microwave = (ROOT / "scripts/microwave_physical.sh").read_text()
+    assert "manager_put archiver 1" not in microwave
+    assert "enable_archiver" not in microwave
+    assert "UNH:GEN:Archive_Status" not in microwave
+    for name in ("start", "stop"):
+        assert "archive.master_service" not in (ROOT / "start_cooldown" / f"{name}.sh").read_text()
+
+
+@pytest.mark.parametrize("open_display, launches", [("archive_2/gui/overview.bob", True),
+                                                  ("panopticon_live.ini", False)])
+def test_archive_gui_does_not_prevent_panopticon_start(open_display, launches):
+    text = (ROOT / "start_cooldown/start.sh").read_text()
+    block = "if ((want_phoebus)); then" + text.split("if ((want_phoebus)); then", 1)[1]
+    block = block.split("if ((want_microwaves)); then", 1)[0]
+    script = '''set -uo pipefail
+want_phoebus=1
+ROOT=/test
+PHOEBUS_JAR=/test/product-5.0.5.jar
+step() { :; }
+pgrep() { printf '%s\\n' "$OPEN_PROCESS" | grep -qE "$2"; }
+screen() { echo LAUNCHED; }
+''' + block
+    result = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                            env=dict(os.environ, OPEN_PROCESS=f"java -jar product-5.0.5.jar {open_display}"),
+                            timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert ("LAUNCHED" in result.stdout) is launches
+
+
 def test_the_daq_computer_layout_is_found_from_the_repository_itself(tmp_path):
     home, genesis = _lab_home(tmp_path)
     got = _bash(SHOW.format(common=genesis / "start_cooldown" / "common.sh"), home)

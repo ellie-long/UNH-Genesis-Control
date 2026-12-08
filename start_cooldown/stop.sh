@@ -45,8 +45,12 @@ quit_session genesis-fitter "online_fitter.epics_run"
 quit_session genesis-magnet "master_ioc.py -s configs/magnet_physical/ips120"
 quit_session genesis-hist "trend_history -i trend_history"
 
-step "3. Master archiver (stopped properly, so it flushes)"
-"$PY" -m archive.master_service stop 2>&1 | tail -2
+step "3. Subsystem archivers (stopped properly, so they flush)"
+archive_failed=0
+if ! "$PY" "$ROOT/archive_2/run.py" all stop; then
+    echo "[FAIL] Some archivers did not stop; inspect their recorder logs."
+    archive_failed=1
+fi
 
 step "4. Cryo stack"
 timeout 300 ./scripts/cryo_physical.sh stop 2>&1 | tail -4
@@ -91,3 +95,6 @@ if pynmr_running; then
     echo "PyNMR is still running, on purpose: close its window yourself when you want it stopped."
     echo "To restart only Genesis, run start.sh now: it finds PyNMR running and leaves it alone."
 fi
+
+# Finish hardware shutdown even if a recorder failed to stop.
+exit "$archive_failed"

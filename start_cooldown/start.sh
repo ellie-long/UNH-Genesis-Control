@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the whole Genesis live system (in WSL or Linux) for a cool-down:
-# cryo stack (+ Pi bridges), trend history, magnet IOC, online fitter, master
-# archiver, PyNMR, Phoebus with the Panopticon, then the microwave stack (you
+# cryo stack (+ Pi bridges), trend history, magnet IOC, online fitter, subsystem
+# archivers, PyNMR, Phoebus with the Panopticon, then the microwave stack (you
 # type READY at its physical-sequence prompt).
 # See Cooldown-Quick-Start-Guide.md at the top of the repository, and
 # common.sh for the folder layout and the settings you can change.
@@ -85,7 +85,7 @@ else
     echo "[OK]   magnet writes already enabled in this copy"
 fi
 
-step "2. Cryo stack (19 IOCs, Pi bridges, cryo archiver)"
+step "2. Cryo stack (18 IOCs, Pi bridges)"
 timeout 400 ./scripts/cryo_physical.sh start 2>&1 | grep -E "PASS|FAIL|WARN|READY|UP\]" | tail -8
 
 step "3. Trend history (CA 5130)"
@@ -110,8 +110,11 @@ if running genesis-fitter; then echo "[UP] already running"; else
     echo "[STARTED] material ${FITTER_MATERIAL:-d-butanol} (FITTER_MATERIAL in $ENV_FILE; also settable on the fitter screen)"
 fi
 
-step "6. Master archiver (read-only, every subsystem's PVs)"
-"$PY" -m archive.master_service start 2>&1 | tail -1
+step "6. Subsystem archivers (archive_2, with archive GUI)"
+if ! "$PY" "$ROOT/archive_2/run.py" all start; then
+    echo "[FAIL] Archive startup incomplete; inspect the recorder logs in the configured data root."
+    exit 1
+fi
 
 if ((want_pynmr)); then
     step "7. PyNMR (conda env $PYNMR_CONDA_ENV)"
@@ -140,7 +143,7 @@ fi
 
 if ((want_phoebus)); then
     step "8. Phoebus: the Panopticon"
-    if pgrep -f "product-5.0.5.jar" >/dev/null; then echo "[UP] already open"; else
+    if pgrep -f "[p]anopticon_live.ini" >/dev/null; then echo "[UP] already open"; else
         # in a screen session so it outlives this terminal
         screen -dmS genesis-phoebus bash -c "cd '$ROOT' && java -jar '$PHOEBUS_JAR' -settings configs/phoebus/panopticon_live.ini -resource 'file://$ROOT/gui/genesis_panopticon.bob' >> '$HOME/phoebus_live.log' 2>&1"
         echo "[STARTED] the Panopticon opens in ~20 s"

@@ -96,8 +96,6 @@ class MicrowavePhaseICloseout(unittest.TestCase):
             "manager_put mw_pcl602 1",
             "manager_put mw_supervisor 1",
             "prepare_source",
-            "manager_put archiver 1",
-            "enable_archiver",
             "status_stack",
             "rf_ready",
         ]

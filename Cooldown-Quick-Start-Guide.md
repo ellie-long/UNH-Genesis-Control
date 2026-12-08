@@ -5,7 +5,7 @@ This guide starts the whole Genesis system for a cool-down with one command:
 - the cryo stack and its Pi bridges
 - the magnet supply
 - the NMR: PyNMR plus the Genesis online fitter
-- the trend history and the master archiver
+- the trend history and the subsystem archivers in `archive_2`
 - Phoebus with the Panopticon
 - the microwaves
 
@@ -109,8 +109,10 @@ Or double-click `start_cooldown\genesis_live_stop.bat`.
 - **Order.** It stops the microwaves first, through Utsav's stop, which
   turns the RF off and puts the UCA at its safe baseline. Then it stops the
   rest of Genesis.
-- **Data.** It copies the data to `Genesis_live_<date>` in your Windows home
-  folder. This is a copy; the originals stay.
+- **Data.** It copies the existing Genesis data folder and logs to
+  `Genesis_live_<date>` in your Windows home folder. New `archive_2`
+  recordings stay in their configured location (default
+  `/home/shared/cooldown_data`) and are not added to this copy.
 - **PyNMR keeps running.** Stopping Genesis never stops PyNMR. Close its
   window yourself when you want it stopped.
 - **Cryo stop refused.** If the cryo stop refuses because the cold-board

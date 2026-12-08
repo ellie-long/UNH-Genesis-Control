@@ -6,7 +6,7 @@ These scripts run Genesis on the lab's DAQ computer. They run in WSL
 - the cryo stack;
 - the magnet supply;
 - the NMR: PyNMR plus the Genesis online fitter;
-- the trend history and the master archiver;
+- the trend history and the four subsystem recorders in `archive_2`;
 - Phoebus with the Panopticon;
 - the microwaves.
 
@@ -118,6 +118,26 @@ then asks you two things:
 Options: `--no-pynmr`, `--no-phoebus`, `--no-microwaves`. Run `start.sh`
 again at any time to start whatever is missing.
 
+### Archiving
+
+`start.sh` runs `archive_2/run.py all start`, which starts the cryo,
+microwave, magnet, and ssRF recorders and automatically opens their archive
+GUI. The archive GUI launches separately from the Panopticon; it also opens
+when `--no-phoebus` skips the Panopticon. `stop.sh` runs
+`archive_2/run.py all stop` so the recorders close their files cleanly.
+
+The old master archiver and the old cryo/microwave PV loggers are no longer
+started by these scripts. Hardware safety checks and shutdown procedures
+remain in place, including cleanup of legacy subsystem loggers left running
+from an earlier startup.
+
+Recording locations come from `archive_2`'s subsystem settings (currently
+`/home/shared/cooldown_data`), with `GENESIS_DATA_ROOT` taking precedence if
+exported. Use the same settings and environment for start and stop. The new
+recordings are not added to the existing shutdown data copy. The running
+summary and update guard still check screen sessions; the detached recorders
+do not appear there. Stop them before updating Genesis.
+
 ### PyNMR
 
 `start.sh` runs what the operators type by hand:
@@ -149,7 +169,7 @@ keeps running throughout, and its streamer reconnects to the new fitter by
 itself. `tests/test_start_cooldown_scripts.py` checks that nothing
 `stop.sh` stops by can reach a running `pynmr_main.py`.
 
-`stop.sh` also copies Genesis's data folder and logs. The data folder is
+`stop.sh` also copies Genesis's existing data folder and logs. The data folder is
 `~/UNH-Genesis-Control-local_data`, next to the repository; see
 `archive/data_paths.py`. They go to `DATA_COPY_DIR`, which defaults to the
 Windows home folder, as `Genesis_live_<date>`. This is a copy; the

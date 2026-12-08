@@ -32,7 +32,6 @@ NAMES=(
     safety_interlock
     target_status
     save_restore
-    archiver
     alarm_summary
 )
 
@@ -54,10 +53,10 @@ START_ORDER=(
     safety_interlock
     target_status
     save_restore
-    archiver
     alarm_summary
 )
 
+# Include the legacy archiver only to clean up stacks started by older scripts.
 STOP_ORDER=(
     alarm_summary
     archiver
@@ -517,7 +516,6 @@ STATUS_PVS = (
     "UNH:GEN:CRYO:SAFE:Safe_Fault",
     "UNH:GEN:CRYO:STATE:production",
     "UNH:GEN:CRYO:SAVE:SR_Status",
-    "UNH:GEN:CRYO:ARCH:Archive_Status",
     "UNH:GEN:CRYO:ALARM:Alarm_Count",
 )
 
@@ -595,80 +593,6 @@ async def main():
 
 asyncio.run(main())
 PY_VERIFY
-}
-
-
-enable_archiver()
-{
-    local addresses
-
-    addresses="$(ca_list)"
-
-    env \
-        EPICS_CA_AUTO_ADDR_LIST=NO \
-        EPICS_CA_ADDR_LIST="$addresses" \
-        EPICS_CA_MAX_ARRAY_BYTES=262144 \
-        "$PYTHON_BIN" - <<'PY_ARCHIVE'
-import asyncio
-
-from aioca import caget, caput
-
-
-async def main():
-    enable = (
-        "UNH:GEN:CRYO:ARCH:Archive_Enable"
-    )
-
-    status = (
-        "UNH:GEN:CRYO:ARCH:Archive_Status"
-    )
-
-    count = (
-        "UNH:GEN:CRYO:ARCH:Archive_PV_Count"
-    )
-
-    await caput(
-        enable,
-        1,
-        wait=True,
-        timeout=3,
-    )
-
-    for _ in range(30):
-        try:
-            current = int(
-                await caget(
-                    status,
-                    timeout=2,
-                )
-            )
-
-            n_pvs = int(
-                await caget(
-                    count,
-                    timeout=2,
-                )
-            )
-
-            if current == 1 and n_pvs > 0:
-                print(
-                    f"[PASS] Cryo archiver active "
-                    f"with {n_pvs} PVs"
-                )
-                return
-
-        except Exception:
-            pass
-
-        await asyncio.sleep(0.25)
-
-    raise SystemExit(
-        "[FAIL] Cryo archiver did not become active"
-    )
-
-
-asyncio.run(main())
-PY_ARCHIVE
 }
 
 
@@ -753,9 +677,6 @@ PVS = (
     "UNH:GEN:CRYO:ALARM:Alarm_Worst",
     "UNH:GEN:CRYO:ALARM:Alarm_Missing",
 
-    "UNH:GEN:CRYO:ARCH:Archive_Status",
-    "UNH:GEN:CRYO:ARCH:Archive_PV_Count",
-    "UNH:GEN:CRYO:ARCH:Archive_Writes",
 )
 
 
@@ -1061,9 +982,7 @@ start_stack()
     verify_epics_surface
 
     echo
-    echo "===== ENABLE DATA ARCHIVING ====="
-
-    enable_archiver
+    echo "[INFO] PV recording is managed by start_cooldown via archive_2."
 
     echo
     echo "============================================================"
