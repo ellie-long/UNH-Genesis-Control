@@ -106,5 +106,20 @@ def test_three_linked_targets_and_the_fringe_chart():
     assert plot.findtext("x_axis/title") == "Magnet field (T)"
     assert plot.findtext("y_axes/y_axis/title") == "Fringe field (G)"
     xs = [t.findtext("x_pv") for t in plot.iter("trace")]
-    assert xs == ["ca://UNH:GEN:MAG:CAL_FIELD", "ca://UNH:GEN:MAG:CAL_LINE_FIELD"]
+    ys = [t.findtext("y_pv") for t in plot.iter("trace")]
+    # Elena Long (2026-12-09): the saved points blue, then the fit, then the
+    # live reading (the field and fringe a saved point takes) as a red point
+    # the same size, last so it is drawn over both
+    assert xs == ["ca://UNH:GEN:MAG:CAL_FIELD", "ca://UNH:GEN:MAG:CAL_LINE_FIELD",
+                  "=arrayOf(`ca://UNH:GEN:MAG:FIELD`)"]
+    assert ys == ["ca://UNH:GEN:MAG:CAL_FRINGE", "ca://UNH:GEN:MAG:CAL_LINE_FRINGE",
+                  "=arrayOf(`ca://UNH:GEN:MAG:FRINGE_FIELD_G`)"]
+    colours = [tuple(int(t.find("color/color").get(c)) for c in ("red", "green", "blue"))
+               for t in plot.iter("trace")]
+    points, now = colours[0], colours[2]
+    assert points[2] > 150 and points[0] < 50                    # blue
+    assert now[0] > 150 and now[1] < 80 and now[2] < 80          # red
+    sizes = [int(t.findtext("point_size")) for t in plot.iter("trace")]
+    assert sizes[2] == sizes[0]                                  # colour only, not size
+    assert plot.findtext("show_legend") == "false"               # no new label
     assert widgets["CalEquation"].findtext("pv_name") == "ca://UNH:GEN:MAG:CAL_EQUATION"

@@ -256,6 +256,10 @@ def outage_and_trend():
     return w
 
 
+#: the fringe chart's saved points (the live reading is red)
+FRINGE_BLUE = (0, 110, 210)
+
+
 def fringe_plot(x, y, w, h):
     """Magnet field (x) against the fringe gaussmeter (y): the chart's points
     and, after Fit, the fitted line (magnet_ioc/fringe_cal.py)."""
@@ -268,12 +272,20 @@ def fringe_plot(x, y, w, h):
                 f"<show_grid>true</show_grid>{fonts}<visible>true</visible></{tag}>")
 
     def trace(name, xs, ys, rgb, kind, point, size):
-        return (f"<trace><name>{name}</name><x_pv>ca://{MAG}:{xs}</x_pv><y_pv>ca://{MAG}:{ys}</y_pv>"
+        return (f"<trace><name>{name}</name><x_pv>{escape(xs)}</x_pv><y_pv>{escape(ys)}</y_pv>"
                 f"<axis>0</axis><trace_type>{kind}</trace_type><color>{pan.col(rgb)}</color>"
                 f"<line_width>2</line_width><point_type>{point}</point_type>"
                 f"<point_size>{size}</point_size><visible>true</visible></trace>")
-    traces = (trace("Points", "CAL_FIELD", "CAL_FRINGE", pan.NAVY, 0, 2, 4)
-              + trace("Fit", "CAL_LINE_FIELD", "CAL_LINE_FRINGE", (230, 110, 0), 1, 0, 1))
+
+    def now(pv):
+        """A live reading as a one-point array (Phoebus formula arrayOf)."""
+        return f"=arrayOf(`ca://{MAG}:{pv}`)"
+    # Elena Long (2026-12-09): the saved points in blue, the live reading
+    # (the same field and fringe a saved point takes) in red, the same size;
+    # later traces draw on top, so it is last, over the points and the fit.
+    traces = (trace("Points", f"ca://{MAG}:CAL_FIELD", f"ca://{MAG}:CAL_FRINGE", FRINGE_BLUE, 0, 2, 4)
+              + trace("Fit", f"ca://{MAG}:CAL_LINE_FIELD", f"ca://{MAG}:CAL_LINE_FRINGE", (230, 110, 0), 1, 0, 1)
+              + trace("Now", now("FIELD"), now("FRINGE_FIELD_G"), pan.RED, 0, 2, 4))
     return (f'<widget type="xyplot" version="3.0.0"><name>FringeCalibrationPlot</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
             f"<title>Fringe field vs magnet field</title>"
