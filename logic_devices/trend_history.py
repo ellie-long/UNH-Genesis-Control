@@ -95,6 +95,18 @@ gets:
 The baseline is a number in this IOC only: no instrument is written, and it
 is forgotten when the IOC restarts.
 
+Restart cache (Elena Long, 2026-12-09)
+--------------------------------------
+Groups whose sources the cryo archiver does not record (the fitter's P/Q, the
+magnet supply) cannot be back-filled from its CSVs, so they used to start empty
+after a restart.  A group with ``restart_cache: true`` instead keeps its own
+window in ``<restart_cache_dir>/<GROUP>.npz``: rewritten in place every
+CACHE_PERIOD seconds (one window, ~50 kB a group, never growing) and loaded at
+start-up, samples older than the window dropped.  It is a display cache, not a
+record: the master archiver keeps the full record of those PVs.  A relative
+``restart_cache_dir`` lives under the Genesis data root; under simulated time
+(time_pv) the cache is neither read nor written.
+
 Units
 -----
 A source with ``unit_pv`` follows that text PV (e.g. the TPG 262's Pump_Unit)
@@ -106,6 +118,7 @@ unit is not shown.
 
 import csv
 import math
+import os
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -122,6 +135,8 @@ MAX_POINTS = 2000
 TIME_UNITS = {"s": 1.0, "min": 60.0, "h": 3600.0}
 #: a sample further than this many intervals after the previous one starts a new line
 GAP_INTERVALS = 2.5
+#: seconds between rewrites of a restart-cached group's file
+CACHE_PERIOD = 60.0
 ARCHIVE_TIME_FORMATS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S")
 NAN = float("nan")
 #: reading in <unit> -> the shown unit (keys lower case)
@@ -274,6 +289,19 @@ def archiver_archive_path(settings_file) -> Path | None:
     return None
 
 
+def resolve_cache_dir(requested) -> Path:
+    """The restart cache's folder: an absolute path as given, a relative one under
+    the Genesis data root (archive/data_paths.py), like the archiver's paths."""
+    path = Path(requested)
+    if path.is_absolute():
+        return path
+    try:
+        from archive.data_paths import data_root
+    except ImportError:
+        return path
+    return data_root() / path
+
+
 # ---------------------------------------------------------------- the buffers
 class RingBuffer:
     """Fixed-capacity buffer of (time, one value per source) samples."""
@@ -354,6 +382,8 @@ class Group:
     mark_gaps: bool = True
     part_raw: dict = field(default_factory=dict)     # a sum's latest value per part
     base: dict = field(default_factory=dict)         # baselines (sources with baseline)
+    #: keep this group's window in a small file across restarts (not in the cryo archive)
+    restart_cache: bool = False
 
     def __post_init__(self):
         if self.time_unit not in TIME_UNITS:
@@ -475,6 +505,37 @@ class Group:
             self.buffer.append(float(grid[i]), values[:, i])
         return n - int(have[0])
 
+    # ------------------------------------------------------------ restart cache
+    def save_cache(self, path) -> None:
+        """Write this group's buffer to ``path`` (.npz), replacing the previous copy
+        atomically: one window, never more."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        t, v = self.buffer.ordered()
+        tmp = path.with_name(path.name + '.part')
+        with open(tmp, 'wb') as fh:
+            np.savez(fh, times=np.asarray(t, dtype=float), values=np.asarray(v, dtype=np.float32),
+                     keys=np.asarray([s.key for s in self.sources]),
+                     window=self.window, interval=self.interval)
+        os.replace(tmp, path)
+
+    def load_cache(self, path, now: float) -> int:
+        """Samples from ``path`` within the window before ``now``, if the file has
+        these sources; returns the number loaded.  A missing or foreign file loads
+        nothing.  The time since the last cached sample shows as a gap."""
+        try:
+            with np.load(path, allow_pickle=False) as z:
+                keys = [str(k) for k in z['keys']]
+                times, values = np.asarray(z['times'], float), np.asarray(z['values'], float)
+        except (OSError, KeyError, ValueError):
+            return 0
+        if keys != [s.key for s in self.sources] or values.shape != (len(keys), times.size):
+            return 0
+        keep = np.flatnonzero((times > now - self.window) & (times <= now))
+        for i in keep:
+            self.buffer.append(float(times[i]), values[:, i])
+        return int(keep.size)
+
     def base_line(self, key: str) -> np.ndarray:
         """The baseline at every sample slot (float32, NaN without one)."""
         return np.full(self.buffer.capacity, self.base[key], dtype=np.float32)
@@ -530,7 +591,8 @@ def parse_groups(settings: dict) -> list:
             raise ValueError(f"trend history group {name} has no sources")
         groups.append(Group(str(name), sources, float(spec.get('window', window)),
                             float(spec.get('interval', interval)), spec.get('time_unit', unit),
-                            positive_only=bool(spec.get('positive_only', False))))
+                            positive_only=bool(spec.get('positive_only', False)),
+                            restart_cache=bool(spec.get('restart_cache', False))))
     return groups
 
 
@@ -582,9 +644,16 @@ class Device(BaseDevice):
         self.connected = set()
         self._started = False
         self.backfilled = 0
+        #: restart cache of the groups with restart_cache (never under simulated time)
+        self.cache_dir = None
+        if settings.get('restart_cache_dir') and not self.time_pv:
+            self.cache_dir = resolve_cache_dir(settings['restart_cache_dir'])
+        self._cache_saved = -math.inf
         super().__init__(device_name, settings)
         if settings.get('backfill', True) and self.archive_path is not None and not self.time_pv:
             self.backfill()
+        elif self.cache_dir is not None:
+            self.load_caches()
 
     def _create_pvs(self):
         self.pvs['Hist_Status'] = builder.mbbIn('Hist_Status', 'Starting', 'Running', 'Error')
@@ -655,14 +724,50 @@ class Device(BaseDevice):
         total = 0
         for g in self.groups:
             try:
-                total += g.backfill(self.archive_path, now, self.max_hold)
+                if g.restart_cache:
+                    total += self._load_cache(g, now)       # not in the archive: its own cache
+                else:
+                    total += g.backfill(self.archive_path, now, self.max_hold)
             except Exception as e:  # noqa: BLE001 - a bad archive must not stop the IOC
                 print(f"Trend history: back-fill of {g.name} failed: {e}")
             g.next_due = now                                    # first live sample at once
             self.publish(g, now)
         self.backfilled = total
         self.pvs['Hist_Backfilled'].set(total)
-        print(f"Trend history: back-filled {total} samples from {self.archive_path}")
+        print(f"Trend history: back-filled {total} samples from {self.archive_path}"
+              + (f" and the restart cache {self.cache_dir}" if self.cache_dir else ""))
+
+    def load_caches(self):
+        """Only the restart caches (back-fill off)."""
+        now = self.clock()
+        total = 0
+        for g in self.groups:
+            if g.restart_cache:
+                try:
+                    total += self._load_cache(g, now)
+                except Exception as e:  # noqa: BLE001
+                    print(f"Trend history: restart cache of {g.name} not loaded: {e}")
+                g.next_due = now
+                self.publish(g, now)
+        self.backfilled = total
+        self.pvs['Hist_Backfilled'].set(total)
+
+    def _load_cache(self, group, now) -> int:
+        if self.cache_dir is None:
+            return 0
+        return group.load_cache(self.cache_dir / f'{group.name}.npz', now)
+
+    def save_caches(self, now) -> None:
+        """Rewrite the restart-cached groups' files, every CACHE_PERIOD seconds."""
+        if self.cache_dir is None or now - self._cache_saved < CACHE_PERIOD:
+            return
+        self._cache_saved = now
+        for g in self.groups:
+            if g.restart_cache:
+                try:
+                    g.save_cache(self.cache_dir / f'{g.name}.npz')
+                except Exception as e:  # noqa: BLE001 - the plots must keep running
+                    print(f"Trend history: restart cache of {g.name} not saved: {e}")
 
     # ------------------------------------------------------------- monitors
     def _start_monitors(self):
@@ -735,6 +840,7 @@ class Device(BaseDevice):
                     g.sample(now)
                     self.publish(g, now)
                 self.publish_now(g)
+            self.save_caches(now)
             self.pvs['Hist_Connected'].set(len(self.connected))
             self.pvs['Hist_Status'].set(1)
             return True

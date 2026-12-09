@@ -146,7 +146,19 @@ should answer.
 
 So to restart only the Genesis DAQ, run `stop.sh`, then `start.sh`. PyNMR
 keeps running throughout, and its streamer reconnects to the new fitter by
-itself. `tests/test_start_cooldown_scripts.py` checks that nothing
+itself.
+
+What comes back after a restart (2026-12-09):
+- **The fitter's calibration.** Each Update Constants is saved under
+  `<data root>/archive/events/ssrf/fitter_constants`, and the fitter reloads
+  the newest one for its material. Its warning line says which.
+- **The Panopticon's trends,** refilled from the cryo archiver's files.
+- **The Polarization plot and the Magnet tab's field trend,** from the trend
+  history's restart cache (`<data root>/cache/trend_history`, one small file
+  each, rewritten every minute). The time Genesis was down shows as a gap.
+
+Not refilled: the data-browser plots on the cryo screens (they fill from
+when the screen opens), and the fringe chart's fitted line (press Fit). `tests/test_start_cooldown_scripts.py` checks that nothing
 `stop.sh` stops by can reach a running `pynmr_main.py`.
 
 `stop.sh` also copies Genesis's data folder and logs. The data folder is

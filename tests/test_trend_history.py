@@ -214,7 +214,8 @@ def test_backfill_with_no_archive_leaves_the_buffer_empty(th, tmp_path):
 # -------------------------------------------------------------------- device
 def _device(th, tmp_path, now):
     settings = yaml.safe_load(SETTINGS.read_text())["trend_history"]
-    settings = dict(settings, backfill=False, archive_path=str(tmp_path))
+    settings = dict(settings, backfill=False, archive_path=str(tmp_path),
+                    restart_cache_dir=str(tmp_path / "cache"))      # never the lab's cache
     dev = th.Device("UNH:GEN:HIST", settings)
     dev.clock = lambda: now
     return dev
@@ -484,3 +485,104 @@ def test_device_serves_the_heat_and_its_baseline(th, tmp_path):
     assert flow.base["Roots_mW"] == pytest.approx(500.0)
     # every monitored PV is counted once, the Roots flows included
     assert recs["Hist_Sources"].value == len(th.monitored_pvs(dev.groups))
+
+
+# ---------------------------------------------------------------- restart cache
+# Elena Long (2026-12-09): the Polarization (POL) and magnet field (MAGNET)
+# plots come back after a restart from a small cache of their own window,
+# rewritten in place; nothing else changes.
+
+def test_only_pol_and_magnet_use_the_restart_cache():
+    cfg = yaml.safe_load(SETTINGS.read_text())["trend_history"]
+    cached = {name for name, spec in cfg["groups"].items() if (spec or {}).get("restart_cache")}
+    assert cached == {"POL", "MAGNET"}
+    assert not Path(cfg["restart_cache_dir"]).is_absolute()          # under the data root
+
+
+def _cache_device(th, tmp_path, now, **extra):
+    settings = {"archive_path": str(tmp_path / "archive"), "channels": ["None"],
+                "restart_cache_dir": str(tmp_path / "cache"), "window": 3600, "interval": 12,
+                "groups": {"POL": {"restart_cache": True,
+                                   "sources": {"P_FIT": "UNH:GEN:SSRF:FIT:P_FIT",
+                                               "Q_FIT": "UNH:GEN:SSRF:FIT:Q_FIT"}},
+                           "MAG": {"sources": {"M1_TI": "UNH:GEN:CRYO:MAG:M1_TI"}}}}
+    settings.update(extra)
+    (tmp_path / "archive").mkdir(exist_ok=True)
+    dev = th.Device("UNH:GEN:HIST", dict(settings, backfill=False))
+    dev.clock = lambda: now
+    return dev
+
+
+def test_restart_cache_round_trip_keeps_the_window_and_marks_the_gap(th, tmp_path):
+    import asyncio
+    dev = _cache_device(th, tmp_path, NOON)
+    pol = dev.groups[0]
+    for k in range(50):                                   # 10 min of samples, 12 s apart
+        pol.update("P_FIT", 40.0 + k * 0.1)
+        pol.update("Q_FIT", 10.0)
+        pol.sample(NOON - 600 + 12 * k)
+    dev._started = True
+    assert asyncio.run(dev.do_reads())                    # first tick writes the cache
+    path = tmp_path / "cache" / "POL.npz"
+    assert path.exists() and not (tmp_path / "cache" / "MAG.npz").exists()   # only cached groups
+    size = path.stat().st_size
+
+    # "restart" 5 min later: a new device loads the window, the downtime is a gap
+    later = NOON + 300
+    dev2 = _cache_device(th, tmp_path, later)
+    dev2.load_caches()
+    g = dev2.groups[0]
+    t, v = g.buffer.ordered()
+    assert dev2.backfilled == g.buffer.count >= 50
+    assert v[0][0] == pytest.approx(40.0) and v[1][0] == 10.0
+    g.update("P_FIT", 45.0); g.update("Q_FIT", 11.0)
+    g.sample(later)
+    rel, cols = g.arrays(later)
+    assert cols[0][-1] == 45.0 and np.isnan(cols[0][-2])           # the gap before 'now'
+
+    # the cache is rewritten in place, one window: it does not grow
+    for k in range(400):
+        g.sample(later + 12 * (k + 1))
+    dev2._cache_saved = -math.inf
+    dev2.save_caches(later + 5000)
+    assert path.stat().st_size <= size * 6 and len(list((tmp_path / "cache").iterdir())) == 1
+
+
+def test_restart_cache_drops_samples_older_than_the_window(th, tmp_path):
+    dev = _cache_device(th, tmp_path, NOON)
+    pol = dev.groups[0]
+    pol.update("P_FIT", 1.0); pol.update("Q_FIT", 2.0)
+    pol.sample(NOON - 100)
+    dev.save_caches(NOON)
+    dev2 = _cache_device(th, tmp_path, NOON + 4000)                 # window is 3600 s
+    dev2.load_caches()
+    assert dev2.groups[0].buffer.count == 0
+
+
+def test_restart_cache_ignores_a_foreign_or_missing_file(th, tmp_path):
+    dev = _cache_device(th, tmp_path, NOON)
+    dev.load_caches()                                               # no file yet
+    assert dev.backfilled == 0
+    (tmp_path / "cache").mkdir(exist_ok=True)
+    (tmp_path / "cache" / "POL.npz").write_bytes(b"not a cache")
+    dev.load_caches()
+    assert dev.backfilled == 0
+    other = _cache_device(th, tmp_path, NOON, groups={"POL": {"restart_cache": True, "sources": {
+        "P_AREA": "UNH:GEN:SSRF:FIT:P_AREA"}}})
+    other.groups[0].update("P_AREA", 3.0); other.groups[0].sample(NOON - 50)
+    other.save_caches(NOON)                                         # a POL with other sources
+    dev.load_caches()
+    assert dev.backfilled == 0
+
+
+def test_simulated_time_never_touches_the_restart_cache(th, tmp_path):
+    dev = _cache_device(th, tmp_path, NOON, time_pv="UNH:GEN:SIM:SIM_TIME")
+    assert dev.cache_dir is None
+    dev.save_caches(NOON)
+    assert not (tmp_path / "cache").exists()
+
+
+def test_relative_cache_dir_is_under_the_data_root(th, monkeypatch, tmp_path):
+    monkeypatch.setenv("GENESIS_DATA_ROOT", str(tmp_path / "data"))
+    assert th.resolve_cache_dir("cache/trend_history") == (tmp_path / "data" / "cache" / "trend_history").resolve()
+    assert th.resolve_cache_dir(str(tmp_path / "x")) == tmp_path / "x"

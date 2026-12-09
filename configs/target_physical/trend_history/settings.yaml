@@ -27,6 +27,12 @@ trend_history:
   # longest an archived value is held over a gap in the archive (s); the
   # archiver writes on a 0.1% change or every 30 s while the value moves
   max_hold: 900
+  # groups with restart_cache: true (only POL and MAGNET, whose PVs the cryo
+  # archiver does not record) keep their window here, one small file per group
+  # rewritten in place every minute, and reload it at start-up (Elena Long,
+  # 2026-12-09).  A display cache, not a record: the master archiver keeps the
+  # full record of those PVs.  Relative: under the Genesis data root.
+  restart_cache_dir: cache/trend_history
   # defaults for every group: 6 h of history, one sample every 12 s (1800 points)
   window: 21600
   interval: 12
@@ -84,14 +90,15 @@ trend_history:
                    scale: 59.5, egu: mW, baseline: true}
     MAGNET:
       # the IPS120-10 magnet supply (magnet_ioc): its own screen
-      # (gui/genesis_magnet.bob); not in the cryo archiver's list, so this
-      # group fills from the moment the service starts.  2 h at 4 s (Elena
+      # (gui/genesis_magnet.bob); not in the cryo archiver's list, so after a
+      # restart it comes back from its restart cache.  2 h at 4 s (Elena
       # Long, 2026-11-04): a 3 A/min ramp lasts minutes, and at the default
       # 6 h / 12 s it filled only the right-hand pixels of the Magnet tab's
       # plots; the master archiver keeps the full record
       window: 7200
       interval: 4
       time_unit: min
+      restart_cache: true
       sources:
         FIELD: {pv: UNH:GEN:MAG:FIELD, egu: T}
         CURRENT: {pv: UNH:GEN:MAG:CURRENT, egu: A}
@@ -111,8 +118,9 @@ trend_history:
       sources:
         Ion_PI: {pv: UNH:GEN:CRYO:ION:Ion_PI, egu: Torr}
     POL:
-      # the fitter's PVs are not in the cryo archiver's list: this group fills
-      # from the moment the service starts
+      # the fitter's PVs are not in the cryo archiver's list: after a restart
+      # this group comes back from its restart cache
+      restart_cache: true
       sources:
         P_AREA: {pv: UNH:GEN:SSRF:FIT:P_AREA, egu: '%'}
         P_FIT: {pv: UNH:GEN:SSRF:FIT:P_FIT, egu: '%'}
