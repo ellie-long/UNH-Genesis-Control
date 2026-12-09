@@ -455,6 +455,21 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       `--cryo-readonly-kill` stays as a fallback for other failures. Still
       open: question 17 (the heater-style interlock rule) and the 30 V cap.
 
+**PyNMR signal orientation (raised 2026-12-09)**
+- [ ] 110. **Which way does the JLab PyNMR line come out?** The fitter now
+      reads a line either way up (`scale` may be negative; Update Constants
+      fits its sign and also tries negative P). On the LabVIEW record
+      (2026-06-17), a positive P gives a positive-going line with the taller
+      horn ABOVE the Larmor frequency (0.75 vs 0.43 at P = +47%). The PyNMR
+      screenshot of 2026-12-09 (Larmor 31.75 MHz) is also positive-going with
+      the taller horn above (≈0.011 vs 0.008): that is the LabVIEW pattern
+      for a positive P, about +25-30%. If the PyNMR's voltages are ×−1
+      compared with LabVIEW, the target was at a negative P then. Was it? If
+      it was positive, the PyNMR's frequency axis may be the one that's
+      reversed. That would flip the sign of P that the fitter reports, and a
+      ×−1 can't fix it. Either way, how does the old DAQ's sign of P line up
+      with Magic + / Magic −?
+
 **Sim decisions**
 - [ ] 31. Review the logbook UCA timeline's 18 ambiguous entries. They are
       listed, with the logbook text, in the private file

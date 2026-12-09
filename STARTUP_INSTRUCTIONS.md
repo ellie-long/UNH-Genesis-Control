@@ -110,11 +110,13 @@ screen -dmS genesis-magnet env EPICS_CAS_SERVER_PORT=5131 EPICS_PVAS_SERVER_PORT
 ```
 
 **4. Online NMR fitter** (CA 5100; receives PyNMR's sweeps on 8777; set
-`--material` to the target's, or change it later on the fitter screen):
+`--material` to the target's, or change it later on the fitter screen).
+`--constants-dir` saves every Update Constants and reloads the newest for
+the material at start; leave it off and the fitter starts on the preset:
 ```bash
 screen -dmS genesis-fitter env EPICS_CAS_SERVER_PORT=5100 EPICS_PVA_SERVER_PORT=5101 EPICS_CA_MAX_ARRAY_BYTES=262144 \
   EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST=127.0.0.1:5071 PYTHONPATH=$HOME/UNH-Genesis-Control \
-  bash -c "python -u -m online_fitter.epics_run --material d-butanol --mode equilibrium >> logs/genesis-fitter-live.log 2>&1"
+  bash -c "python -u -m online_fitter.epics_run --material d-butanol --mode equilibrium --constants-dir $HOME/UNH-Genesis-Control-local_data/archive/events/ssrf/fitter_constants >> logs/genesis-fitter-live.log 2>&1"
 ```
 
 **5. Master archiver** (read-only; records every subsystem's PVs to

@@ -104,10 +104,19 @@ fi
 
 step "5. Online NMR fitter (CA 5100, sweeps on 8777)"
 if running genesis-fitter; then echo "[UP] already running"; else
+    # every Update Constants is saved under the data root and the newest reloaded at start
+    # (Elena Long, 2026-12-09); without a data root the fitter starts on the material preset
+    fit_constants=""
+    if data_dir="$(genesis_data_root)" && [[ -n "$data_dir" ]]; then
+        fit_constants="--constants-dir '$data_dir/archive/events/ssrf/fitter_constants'"
+    fi
     screen -dmS genesis-fitter env EPICS_CAS_SERVER_PORT=5100 EPICS_PVA_SERVER_PORT=5101 EPICS_CA_MAX_ARRAY_BYTES=262144 \
         EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST=127.0.0.1:5071 PYTHONPATH="$ROOT" \
-        bash -c "$PY -u -m online_fitter.epics_run --material '${FITTER_MATERIAL:-d-butanol}' --mode equilibrium >> logs/genesis-fitter-live.log 2>&1"
+        bash -c "$PY -u -m online_fitter.epics_run --material '${FITTER_MATERIAL:-d-butanol}' --mode equilibrium $fit_constants >> logs/genesis-fitter-live.log 2>&1"
     echo "[STARTED] material ${FITTER_MATERIAL:-d-butanol} (FITTER_MATERIAL in $ENV_FILE; also settable on the fitter screen)"
+    if [[ -n "$fit_constants" ]]; then
+        echo "          reloads the last Update Constants saved in $data_dir/archive/events/ssrf/fitter_constants"
+    fi
 fi
 
 step "6. Master archiver (read-only, every subsystem's PVs)"
