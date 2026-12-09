@@ -134,7 +134,8 @@ def test_screen_pvs_exist_and_links_resolve():
     # Roots total flow (L + R)
     names = re.findall(r"<(?:pv_name|x_pv|y_pv)>([^<]*)<", text)
     formula = re.compile(r"=`ca://UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM`\+`ca://UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM`")
-    odd = [n for n in names if not (n.startswith("ca://UNH:GEN:") or formula.fullmatch(n))]
+    # loc://: the NMR plot's average, this screen's own variables (2026-12-09)
+    odd = [n for n in names if not (n.startswith(("ca://UNH:GEN:", "loc://")) or formula.fullmatch(n))]
     assert names and not odd, odd
     assert sum(1 for n in names if n.startswith("=")) == 1
     # no fixed mbar -> Torr factor any more: the TPG's own unit is followed
@@ -147,11 +148,27 @@ def test_screen_pvs_exist_and_links_resolve():
         assert (BOB.parent / f).exists(), f
 
 
+#: the screen's only inputs (Elena Long, 2026-12-09): the NMR plot's sweep
+#: average, local display variables of this screen, never a PV of any IOC
+NMR_AVERAGE_INPUTS = {"NMR_Average": ("bool_button", "loc://nmrAvgOn$(DID)(0)"),
+                      "NMR_Average_N": ("textentry", "loc://nmrAvgN$(DID)(10)")}
+
+
 def test_screen_is_read_only():
+    """Read-only: the only inputs are the NMR plot's average, which write
+    local display variables, and no script writes a Channel Access PV."""
     root = ET.parse(BOB).getroot()
     inputs = {"textentry", "combo", "spinner", "slider", "scaledslider", "slide_button", "bool_button",
               "choice_button", "radio", "checkbox", "thumbwheel", "scrollbar"}
-    assert not [w.findtext("name") for w in root.iter("widget") if w.get("type") in inputs]
+    found = {w.findtext("name"): (w.get("type"), w.findtext("pv_name"))
+             for w in root.iter("widget") if w.get("type") in inputs}
+    assert found == NMR_AVERAGE_INPUTS
+    for script in root.iter("script"):
+        names = [pv.text for pv in script.iter("pv_name")]
+        written = {int(i) for i in re.findall(r"pvs\[(\d+)\]\.write", script.findtext("text"))}
+        written |= {int(i) for i in re.findall(r"_write\(pvs\[(\d+)\]", script.findtext("text"))}
+        assert all(names[i].startswith("loc://") for i in written), (names, written)
+        assert "writePV" not in script.findtext("text")
     actions = [a.get("type") for a in root.iter("action")]
     assert actions and set(actions) == {"open_display"}
     assert {a.findtext("target") for a in root.iter("action")} == {"tab"}
@@ -407,7 +424,11 @@ def test_every_plot_can_be_zoomed_and_nmr_shows_the_processed_signal():
     plots = [w for w in _widgets() if w.get("type") in ("stripchart", "xyplot")]
     assert plots and all(w.findtext("show_toolbar") == "true" for w in plots)
     nmr = _by_name()["NMR_Signal"]
-    assert [t.findtext("y_pv") for t in nmr.iter("trace")] == ["ca://UNH:GEN:SSRF:FIT:DATA"]
+    # the processed sweep, and the screen's own running average of it, shown
+    # while Average is on (Elena Long, 2026-12-09)
+    assert [t.findtext("y_pv") for t in nmr.iter("trace")] == ["ca://UNH:GEN:SSRF:FIT:DATA",
+                                                                "loc://nmrAvgData$(DID)<VDoubleArray>(0)"]
+    assert [t.findtext("visible") for t in nmr.iter("trace")] == ["true", "false"]
     # both axes autoscale by default (Elena Long, 2026-10-24)
     assert nmr.findtext("x_axis/autoscale") == "true"
     assert {a.findtext("autoscale") for a in nmr.iter("y_axis")} == {"true"}
@@ -601,6 +622,30 @@ def test_nmr_card_numbers_column_beside_stacked_plots():
     assert int(p_area.findtext("y")) == min(int(w.findtext("y")) for w in numbers)
 
 
+def test_nmr_average_controls_bottom_left_of_the_nmr_card():
+    """The Average button and the sweep-count box side by side, the fill bar
+    under both, in the NMR card's bottom-left corner below the numbers column
+    (Elena Long, 2026-12-09)."""
+    widgets = _by_name()
+    box = {k: _box(widgets[k]) for k in ("Card_NMR", "NMR_Average", "NMR_Average_N", "NMR_Average_Fill",
+                                         "NMR_Signal")}
+    cx, cy, cw, ch = box["Card_NMR"]
+    (bx, by, bw, bh), (nx, ny, nw, nh), (fx, fy, fw, fh) = (box["NMR_Average"], box["NMR_Average_N"],
+                                                            box["NMR_Average_Fill"])
+    assert widgets["NMR_Average_Fill"].get("type") == "progressbar"
+    assert widgets["NMR_Average_Fill"].findtext("pv_name") == "loc://nmrAvgFill$(DID)(0)"
+    assert (widgets["NMR_Average_Fill"].findtext("minimum"), widgets["NMR_Average_Fill"].findtext("maximum"))         == ("0.0", "100.0")
+    assert by == ny and bx + bw <= nx                        # button, then the box beside it
+    assert fy >= by + bh and fy >= ny + nh                   # the bar under both
+    assert fx <= bx and fx + fw >= nx + nw                   # and as wide as both
+    assert cx <= fx and fy + fh <= cy + ch                   # inside the card ...
+    assert nx + nw <= box["NMR_Signal"][0]                   # ... left of the plots
+    assert fy + fh >= cy + ch - 20                           # ... at its bottom
+    numbers_bottom = max(int(w.findtext("y")) + int(w.findtext("height")) for w in _widgets()
+                         if w.findtext("pv_name") == "ca://UNH:GEN:SSRF:FIT:LAST_TS")
+    assert by >= numbers_bottom
+
+
 def test_elena_long_screen_choices_2026_10_24():
     """Elena Long (2026-10-24): a one-click way to the target material, no pink
     fridge shape or label, the fridge LHe trace blue like the magnet's, and
@@ -680,8 +725,8 @@ def test_fridge_plot_range_script_logic():
 
 def test_nmr_spectrum_is_a_line():
     nmr = _by_name()["NMR_Signal"]
-    (trace,) = nmr.iter("trace")
-    assert (trace.findtext("trace_type"), trace.findtext("point_type")) == ("1", "0")
+    for trace in nmr.iter("trace"):
+        assert (trace.findtext("trace_type"), trace.findtext("point_type")) == ("1", "0")
 
 
 def _box(w):

@@ -140,8 +140,9 @@ def _name(prefix):
 
 
 def pvref(pv):
-    """PV name as written on the screen: Channel Access, or a formula PV ("=...")."""
-    return pv if pv.startswith("=") else f"ca://{pv}"
+    """PV name as written on the screen: Channel Access, a formula PV ("=..."),
+    or a local display variable ("loc://...")."""
+    return pv if pv.startswith(("=", "loc://")) else f"ca://{pv}"
 
 
 def total(*pvs):
@@ -242,6 +243,35 @@ def write_button(text, pv, value, x, y, w, h, name, tooltip=None):
             f'<actions><action type="write_pv"><pv_name>ca://{escape(pv)}</pv_name>'
             f"<value>{escape(str(value))}</value><description>{escape(text)}</description></action></actions>"
             f"<text>{escape(text)}</text>{font(11, True)}{tip}</widget>")
+
+
+def toggle(text, pv, x, y, w, h, name, tooltip=None):
+    """An on/off button for a local display variable (loc://); its LED shows the state."""
+    assert pv.startswith("loc://"), "the Panopticon's inputs write no Channel Access PV"
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="bool_button" version="2.0.0"><name>{name}</name>'
+            f"<pv_name>{escape(pv)}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"<off_label>{escape(text)}</off_label><on_label>{escape(text)}</on_label>"
+            f"<show_led>true</show_led>{font(11, True)}{tip}</widget>")
+
+
+def entry(pv, x, y, w, h, name, tooltip=None):
+    """A box the operator types a whole number into: a local display variable (loc://)."""
+    assert pv.startswith("loc://"), "the Panopticon's inputs write no Channel Access PV"
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="textentry" version="3.0.0"><name>{name}</name>'
+            f"<pv_name>{escape(pv)}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"{font(11, True)}<background_color>{col(WHITE)}</background_color><precision>0</precision>"
+            f"<horizontal_alignment>1</horizontal_alignment><show_units>false</show_units>{tip}</widget>")
+
+
+def progress(pv, x, y, w, h, name, rgb, tooltip=None):
+    """A 0-100 % bar."""
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="progressbar" version="2.0.0"><name>{name}</name>'
+            f"<pv_name>{escape(pvref(pv))}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"<limits_from_pv>false</limits_from_pv><minimum>0.0</minimum><maximum>100.0</maximum>"
+            f"<fill_color>{col(rgb)}</fill_color>{tip}</widget>")
 
 
 def card(title, x, y, w, h, key, link=None, more=()):
@@ -383,15 +413,169 @@ def key(x, y, items, wid):
     return "".join(label(text, x + i * wid, y, wid, 14, 8, True, rgb) for i, (text, rgb) in enumerate(items))
 
 
+#: The NMR plot's sweep average (Elena Long, 2026-12-09).  Done by this
+#: screen alone: the button, the sweep count, the fill bar and the averaged
+#: line are local display variables ($(DID): this open screen only), so
+#: nothing is written to any Channel Access PV, the fitter included; the
+#: fits and every other screen keep single sweeps.
+AVG_ON = "loc://nmrAvgOn$(DID)(0)"
+AVG_N = "loc://nmrAvgN$(DID)(10)"
+AVG_FILL = "loc://nmrAvgFill$(DID)(0)"
+AVG_DATA = "loc://nmrAvgData$(DID)<VDoubleArray>(0)"
+AVG_MAX_SWEEPS = 500
+#: frequencies closer than this (MHz) are the same point: 1 Hz
+AVG_AXIS_TOL_MHZ = 1e-6
+
+#: Jython, run by the plot: pvs = DATA, FREQS_MHZ, AVG_ON, AVG_N (read),
+#: AVG_FILL, AVG_DATA (written).  The average is kept in the plot's user data.
+#: tests/test_panopticon_nmr_average.py runs this text in CPython.
+NMR_AVERAGE_SCRIPT = """from org.csstudio.display.builder.runtime.script import PVUtil
+import math
+try:
+    from jarray import array as _jarray
+except ImportError:
+    _jarray = None
+MAX_SWEEPS = MAXSWEEPS
+TOL = AXISTOL
+
+def _array(pv):
+    try:
+        return [float(v) for v in PVUtil.getDoubleArray(pv)]
+    except Exception:
+        return []
+
+def _number(pv, default):
+    try:
+        v = PVUtil.getDouble(pv)
+    except Exception:
+        return default
+    if math.isnan(v) or math.isinf(v):
+        return default
+    return v
+
+def _stamp(pv):
+    try:
+        return PVUtil.getTimeString(pv)
+    except Exception:
+        return None
+
+def _clear(st):
+    st["sweeps"] = []
+    st["sum"] = None
+    st["cnt"] = None
+    st["axis"] = None
+
+def _add(st, axis, sweep):
+    same = st["axis"] is not None and len(st["axis"]) == len(axis)
+    if same:
+        for a, b in zip(st["axis"], axis):
+            if abs(a - b) > TOL:
+                same = False
+                break
+    if not same:
+        # another frequency axis: sweeps on different axes can't be averaged
+        _clear(st)
+        st["axis"] = axis
+        st["sum"] = [0.0] * len(axis)
+        st["cnt"] = [0] * len(axis)
+    st["sweeps"].append(sweep)
+    for i, v in enumerate(sweep):
+        if not math.isnan(v):
+            st["sum"][i] += v
+            st["cnt"][i] += 1
+
+def _trim(st, n):
+    while len(st["sweeps"]) > n:
+        old = st["sweeps"].pop(0)
+        for i, v in enumerate(old):
+            if not math.isnan(v):
+                st["sum"][i] -= v
+                st["cnt"][i] -= 1
+
+def _write(pv, value):
+    try:
+        pv.write(value)
+    except Exception:
+        pass
+
+def _show_average(on):
+    try:
+        widget.setPropertyValue("traces[0].visible", not on)
+        widget.setPropertyValue("traces[1].visible", on)
+    except Exception:
+        pass
+
+st = widget.getUserData("nmr_average")
+if st is None:
+    st = {"on": False, "stamp": None, "fill": None, "shown": None}
+    _clear(st)
+    widget.setUserData("nmr_average", st)
+
+on = _number(pvs[2], 0.0) != 0.0
+n = int(_number(pvs[3], 10.0))
+n = max(1, min(n, MAX_SWEEPS))
+if not on:
+    # off empties the average: the next On starts afresh
+    _clear(st)
+    st["on"] = False
+    fill = 0.0
+else:
+    freqs = _array(pvs[1])
+    data = _array(pvs[0])
+    # a new sweep: a new time stamp (or, without one, new numbers)
+    stamp = _stamp(pvs[0])
+    if stamp is None:
+        stamp = [v for v in data if not math.isnan(v)]
+    if not st["on"] or stamp != st["stamp"]:
+        npts = 0
+        for f in freqs:
+            if math.isnan(f):
+                break
+            npts += 1
+        npts = min(npts, len(data))
+        sweep = data[:npts]
+        # a sweep with no numbers yet (no fit published) is not counted
+        if [v for v in sweep if not math.isnan(v)]:
+            _add(st, freqs[:npts], sweep)
+    st["on"] = True
+    st["stamp"] = stamp
+    _trim(st, n)
+    fill = 100.0 * len(st["sweeps"]) / n
+    if st["sum"] is not None:
+        full = len(freqs)
+        mean = []
+        for s, c in zip(st["sum"], st["cnt"]):
+            mean.append(s / c if c > 0 else float("nan"))
+        mean.extend([float("nan")] * max(0, full - len(mean)))
+        _write(pvs[5], _jarray(mean, "d") if _jarray is not None else mean)
+if fill != st["fill"]:
+    _write(pvs[4], fill)
+    st["fill"] = fill
+if on != st["shown"]:
+    _show_average(on)
+    st["shown"] = on
+""".replace("MAXSWEEPS", str(AVG_MAX_SWEEPS)).replace("AXISTOL", repr(AVG_AXIS_TOL_MHZ))
+
+
 def nmr_plot(x, y, w, h):
     # The processed NMR signal only, as a line (Elena Long, 2026-10-24).
+    # Two traces (Elena Long, 2026-12-09): the fitter's newest sweep, and the
+    # screen's own running average of the last N; the Average button shows
+    # one or the other (NMR_AVERAGE_SCRIPT).
     # Phoebus reads the fitter's waveforms at their full length; the fitter
     # pads FREQS_MHZ with NaN, so the line ends with the sweep (it used to be
     # points, when the zero tail drew a line back to 0 MHz).
-    def trace(name, pv, rgb, size):
-        return (f"<trace><name>{name}</name><x_pv>ca://{FIT}:FREQS_MHZ</x_pv><y_pv>ca://{FIT}:{pv}</y_pv>"
+    def trace(name, y_pv, rgb, size, visible=True):
+        return (f"<trace><name>{name}</name><x_pv>ca://{FIT}:FREQS_MHZ</x_pv><y_pv>{escape(y_pv)}</y_pv>"
                 f"<axis>0</axis><trace_type>1</trace_type><color>{col(rgb)}</color>"
-                f"<line_width>2</line_width><point_type>0</point_type><point_size>{size}</point_size></trace>")
+                f"<line_width>2</line_width><point_type>0</point_type><point_size>{size}</point_size>"
+                f"<visible>{str(visible).lower()}</visible></trace>")
+    pv_list = "".join(f'<pv_name trigger="{t}">{escape(pv)}</pv_name>'
+                      for pv, t in ((f"ca://{FIT}:DATA", "true"), (f"ca://{FIT}:FREQS_MHZ", "false"),
+                                    (AVG_ON, "true"), (AVG_N, "true"), (AVG_FILL, "false"),
+                                    (AVG_DATA, "false")))
+    script = (f'<scripts><script file="EmbeddedPy" check_connections="false">'
+              f"<text>{escape(NMR_AVERAGE_SCRIPT)}</text>{pv_list}</script></scripts>")
     return (f'<widget type="xyplot" version="3.0.0"><name>NMR_Signal</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
             f"<title></title><show_toolbar>true</show_toolbar><show_legend>false</show_legend>"
@@ -402,7 +586,8 @@ def nmr_plot(x, y, w, h):
             f"<y_axes><y_axis><title>Signal (arb.)</title><autoscale>true</autoscale><minimum>0.0</minimum>"
             f"<maximum>1.0</maximum><log_scale>false</log_scale><show_grid>true</show_grid>"
             f"<on_right>false</on_right></y_axis></y_axes>"
-            f"<traces>{trace('processed NMR', 'DATA', RED, 3)}</traces></widget>")
+            f"<traces>{trace('processed NMR', f'ca://{FIT}:DATA', RED, 3)}"
+            f"{trace('processed NMR (average)', AVG_DATA, RED, 3, visible=False)}</traces>{script}</widget>")
 
 
 # ------------------------------------------------------------------ panels
@@ -1152,6 +1337,19 @@ def nmr():
         w.append(label("%", cx + 110, yy + 14, 20, 30, 12, True))
     w.append(field("red. chi2", f"{FIT}:RED_CHISQ", cx, 324, cw, 10, prec=3))
     w.append(field("Last fit", f"{FIT}:LAST_TS", cx, 364, cw, 9))
+    # the plot's sweep average, bottom left (Elena Long, 2026-12-09): the
+    # button, the number of sweeps, and a bar filling until the average holds
+    # them all; turning it off empties the average.  This screen's view only:
+    # no PV is written, and the fits and other screens keep single sweeps.
+    w.append(label("Plot average (sweeps)", cx, 498, cw, 14, 9, True, MUTED))
+    w.append(toggle("Average", AVG_ON, cx, 514, 78, 28, "NMR_Average",
+                    "Show the running average of the last N sweeps in this NMR plot. "
+                    "This view only: no PV is written and the fits use single sweeps. "
+                    "Off empties the average."))
+    w.append(entry(AVG_N, cx + 82, 514, cw - 82, 28, "NMR_Average_N",
+                   f"Number of sweeps in the average (1-{AVG_MAX_SWEEPS})"))
+    w.append(progress(AVG_FILL, cx, 546, cw, 14, "NMR_Average_Fill", NAVY,
+                      "Sweeps in the average so far, out of the number asked for"))
     # the processed NMR signal above the polarization history, right of the column
     px, pw = 1146, 490
     w.append(nmr_plot(px, 104, pw, 230))
