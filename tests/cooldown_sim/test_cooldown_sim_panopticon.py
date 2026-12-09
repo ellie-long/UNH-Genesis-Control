@@ -646,6 +646,57 @@ def test_nmr_average_controls_bottom_left_of_the_nmr_card():
     assert by >= numbers_bottom
 
 
+def test_separator_flow_sits_inside_the_separator():
+    """Elena Long (2026-12-09): the separator flow in a white box with black
+    text inside the grey separator, whole slm, "Sep.Flow" above and "slm" below."""
+    widgets = _by_name()
+    sx, sy, sw, sh = _box(widgets["Shape_Separator"])
+    cap, val, unit = (widgets[n] for n in ("Separator_Flow_Caption", "Separator_Flow_Insert",
+                                           "Separator_Flow_Unit"))
+    for w in (cap, val, unit):
+        x, y, ww, hh = _box(w)
+        assert sx <= x and x + ww <= sx + sw and sy <= y and y + hh <= sy + sh
+    assert _box(cap)[1] + _box(cap)[3] <= _box(val)[1] <= _box(val)[1] + _box(val)[3] <= _box(unit)[1]
+    # the box: 75% size, centred on the separator (Elena Long, 2026-12-09)
+    vx, vy, vw, vh = _box(val)
+    assert abs((vx + vw / 2) - (sx + sw / 2)) <= 0.5 and abs((vy + vh / 2) - (sy + sh / 2)) <= 0.5
+    assert (vw, vh) == (round(0.75 * (sw - 6)), round(0.75 * 18))
+    # the number at full size (10 pt bold), centred both ways in the box
+    assert val.find("font/font").get("size") == "10.0" and val.find("font/font").get("style") == "BOLD"
+    assert (val.findtext("horizontal_alignment"), val.findtext("vertical_alignment")) == ("1", "1")
+    assert val.findtext("pv_name") == "ca://UNH:GEN:CRYO:FLOW:SEP:SepFlow_SLM"
+    assert val.findtext("precision") == "0" and val.findtext("show_units") == "false"
+    colour = lambda w, tag: tuple(int(w.find(f"{tag}/color").get(c)) for c in ("red", "green", "blue"))
+    assert colour(val, "background_color") == (255, 255, 255)
+    assert colour(val, "foreground_color") == (0, 0, 0)
+    assert (cap.findtext("text"), unit.findtext("text")) == ("Sep.Flow", "slm")
+    # drawn after the separator, and nothing drawn over them
+    order = [w.findtext("name") for w in _widgets()]
+    assert order.index("Separator_Flow_Caption") > order.index("Shape_Separator")
+    for name in ("Separator_Flow_Caption", "Separator_Flow_Insert", "Separator_Flow_Unit"):
+        a = _box(widgets[name])
+        for later in order[order.index(name) + 1:]:
+            if later.startswith("Separator_Flow_") or widgets[later].findtext("x") is None:
+                continue
+            b = _box(widgets[later])
+            assert not (a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3]
+                        and b[1] < a[1] + a[3]), (name, later)
+
+
+def test_thermometer_numbers_are_12pt_and_centred():
+    """Elena Long (2026-12-09): every thermometer readout by the insert drawing
+    (F1-F11, T1, T3, M1-M5) in 12 pt bold, centred both ways in its box."""
+    widgets = _by_name()
+    boxes = [n for n in widgets if re.fullmatch(r"Insert_(F\d+|T\d|M\d)", n)]
+    assert len(boxes) == len(FRIDGE_ORDER) + len(MAGNET_ORDER)
+    for name in boxes:
+        w = widgets[name]
+        font = w.find("font/font")
+        assert (font.get("size"), font.get("style")) == ("12.0", "BOLD"), name
+        assert (w.findtext("horizontal_alignment"), w.findtext("vertical_alignment")) == ("1", "1"), name
+        assert _box(w)[2:] == (50, 20), name                       # the boxes themselves unchanged
+
+
 def test_elena_long_screen_choices_2026_10_24():
     """Elena Long (2026-10-24): a one-click way to the target material, no pink
     fridge shape or label, the fridge LHe trace blue like the magnet's, and

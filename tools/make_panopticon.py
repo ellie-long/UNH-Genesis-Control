@@ -201,8 +201,9 @@ def label(text, x, y, w, h, size=10, bold=False, fg=TEXT, bg=None, align=0, ital
 
 
 def update(pv, x, y, w, h, size=11, bold=False, fmt=None, prec=None, units=True, bg=WHITE, fg=TEXT,
-           align=0, name=None):
+           align=0, name=None, valign=None):
     extra = f"<format>{fmt}</format>" if fmt is not None else ""
+    extra += f"<vertical_alignment>{valign}</vertical_alignment>" if valign is not None else ""
     extra += f"<precision>{prec}</precision>" if prec is not None else ""
     extra += "" if units else "<show_units>false</show_units>"
     return (f'<widget type="textupdate" version="2.0.0"><name>{name or _name("Upd")}</name>'
@@ -1019,6 +1020,21 @@ def insert_cartoon():
             w.append(can_fill)
         elif "<name>Shape_Nose</name>" in d:
             w.append(nose_fill)
+    # the separator flow inside the can (Elena Long, 2026-12-09): whole slm to
+    # fit its width, a caption above and the unit below.  Screen coordinates:
+    # the drawing's text keeps its size while the shapes scale.
+    # The box is 75% of the can's inner width x 18 px, centred on the can, the
+    # number at full size in the middle of it (Elena Long, 2026-12-09).
+    x0, y0, x1, y1 = boxes["Shape_Separator"]
+    sw = x1 - x0
+    bw, bh = round(0.75 * (sw - 6)), round(0.75 * 18)
+    bx, by = round((x0 + x1 - bw) / 2), round((y0 + y1 - bh) / 2)
+    w.append(label("Sep.Flow", x0 + 1, by - 13, sw - 2, 12, 7, True, (0, 0, 0), align=1,
+                   name="Separator_Flow_Caption"))
+    w.append(update(FLOW_SEP, bx, by, bw, bh, 10, True, prec=0, units=False,
+                    bg=WHITE, fg=(0, 0, 0), align=1, valign=1, name="Separator_Flow_Insert"))
+    w.append(label("slm", x0 + 1, by + bh + 1, sw - 2, 11, 7, False, (0, 0, 0), align=1,
+                   name="Separator_Flow_Unit"))
     # one column of value boxes in the markers' top-to-bottom order; the
     # magnet sensors' boxes are set off to the right of the fridge's
     # route each line's run across (top to bottom), then stack the value
@@ -1041,8 +1057,10 @@ def insert_cartoon():
         # magnet sensors' then run on along their own row to their column
         ends = [(F_COLUMN - 2, top + 10)] + ([(col - 2, top + 10)] if col != F_COLUMN else [])
         w.append(label(sensor, col, top, 20, 20, 9, True, TEXT))
-        w.append(update(thermometer_pv(sensor), col + 20, top, 50, 20, 10, True, prec=1, bg=rgb,
-                        fg=ink(rgb), align=1, name=f"Insert_{sensor}"))
+        # every thermometer's number 12 pt, centred both ways in its box
+        # (Elena Long, 2026-12-09)
+        w.append(update(thermometer_pv(sensor), col + 20, top, 50, 20, 12, True, prec=1,
+                        bg=rgb, fg=ink(rgb), align=1, valign=1, name=f"Insert_{sensor}"))
         w.append(leader(runs[sensor] + ends, name=f"Leader_{sensor}"))
         w.append(rect(round(cx - half), round(cy - half), MARKER, MARKER, rgb, (30, 30, 30),
                       name=f"Marker_{sensor}"))
