@@ -197,10 +197,18 @@ reads back RF off and the UCA at 5 V. `start.sh` skipped the microwaves
 because their IOC manager was running. Power-cycling the UCA supply fixed
 the supply.
 
-Now `stop.sh` (when it keeps the IOCs) and `start.sh` (when they are
-running) say which microwave IOC is down or disconnected, and what to do
-(`tools/microwave_health.py`, read-only). To get control back, run
-`start_cooldown/microwave_clear.sh`. It:
+**`stop.sh` stops them anyway (Ells, 2026-12-14).** Left running, they ended
+in a reboot, which kills them without sending anything. When Utsav's stop
+keeps the microwave IOCs, `stop.sh` says which part is down
+(`tools/microwave_health.py --brief`), sends RF off and UCA 5.0 V where an
+IOC still answers, stops them (`tools/microwave_clear.py`, then by session
+name for anything left), and asks you to check the UCA's front panel and the
+Lab Brick, since Genesis could not confirm them. It never switches the UCA
+output off.
+
+`start.sh` (when they are running) says which microwave IOC is down or
+disconnected, and what to do. To get control back while Genesis stays up,
+run `start_cooldown/microwave_clear.sh`. It:
 1. shows the same check;
 2. after you look at the UCA's front panel and type `CLEAR`, sends RF off and
    UCA 5.0 V where an IOC still answers, then stops the microwave IOCs. It

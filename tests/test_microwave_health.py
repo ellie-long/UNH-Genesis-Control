@@ -201,3 +201,54 @@ def test_scripts_point_to_the_clear(script):
 def test_the_clear_waits_for_a_person():
     text = (ROOT / "start_cooldown" / "microwave_clear.sh").read_text()
     assert '"$ans" != "CLEAR"' in text
+
+
+def test_brief_has_no_steps_but_keeps_the_stuck_note():
+    readings = healthy()
+    readings["UNH:GEN:MW:PS:COMM"] = 0
+    readings["UNH:GEN:MW:PS:ERROR"] = "*IDN?: [Errno 104] Connection reset by peer"
+    ok, lines = MH.diagnose(readings, advice=False)
+    text = "\n".join(lines)
+    assert not ok and "microwave_clear.sh" not in text and "Power-cycling" in text
+
+
+def test_stop_stops_the_microwave_iocs_even_when_utsavs_stop_keeps_them(tmp_path):
+    # Ells (2026-12-14): stop.sh must not leave them running (that ended in a
+    # reboot).  Run its step 1 with stand-ins: Utsav's stop keeps everything,
+    # the clear tool fails (ownership not provable); the by-name stop must get
+    # the IOCs and then their manager, and nothing else.
+    import re
+    import subprocess
+    text = (ROOT / "start_cooldown" / "stop.sh").read_text(encoding="utf-8")
+    step = text[text.index('step "1. Microwaves'):text.index('step "2. Phoebus')]
+    sessions = ["111.ioc-manager", "222.mw_spd1305x", "333.mw_pcl602", "444.genesis-cryo-ls224-fridge",
+                "555.pynmr"]
+    state = tmp_path / "sessions"
+    state.write_text("\n".join(sessions))
+    quits = tmp_path / "quits"
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "screen").write_text(f"""#!/bin/bash
+if [[ "$1" == "-ls" ]]; then
+  echo "There are screens on:"; while read -r s; do printf '\\t%s\\t(Detached)\\n' "$s"; done < {state}
+elif [[ "$1" == "-S" && "$3" == "-X" && "$4" == "quit" ]]; then
+  echo "$2" >> {quits}; grep -vx "$2" {state} > {state}.new; mv {state}.new {state}
+fi
+""")
+    (bin_ / "screen").chmod(0o755)
+    (bin_ / "timeout").write_text("#!/bin/bash\necho '[FAIL] Safety verification failed'\n")
+    (bin_ / "timeout").chmod(0o755)
+    script = f"""
+step() {{ echo "== $*"; }}
+microwave_health() {{ echo "[DOWN] UCA supply IOC"; }}
+PY=false
+{step}
+"""
+    out = subprocess.run(["bash", "-c", script], env={"PATH": f"{bin_}:/usr/bin:/bin"},
+                         capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    stopped = quits.read_text().split()
+    assert stopped == ["222.mw_spd1305x", "333.mw_pcl602", "111.ioc-manager"], stopped
+    assert "444.genesis-cryo-ls224-fridge" in state.read_text() and "555.pynmr" in state.read_text()
+    assert "[CHECK]" in out.stdout and "front panel" in out.stdout
+    assert not re.search(r"pynmr", step, re.I)

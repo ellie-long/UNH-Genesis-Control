@@ -6,7 +6,8 @@ peer"), and the Lab Brick, robot, supervisor and microwave archiver IOCs had
 exited.  `microwave_physical.sh stop` then kept the two survivors (it could
 not read the UCA back at 5 V), and start.sh skipped the microwaves because
 their IOC manager was running.  This check says which part is down and what
-to do; start.sh (step 9), stop.sh (step 1) and microwave_clear.sh call it.
+to do; start.sh (step 9), stop.sh (step 1, --brief: it then stops the IOCs
+itself, Ells 2026-12-14) and microwave_clear.sh call it.
 
     python tools/microwave_health.py            # the IOCs, through EPICS (caget only)
     python tools/microwave_health.py --uca      # ask the UCA supply itself for *IDN?
@@ -55,10 +56,11 @@ def is_stuck(error):
     return any(word in text for word in STUCK_WORDS)
 
 
-def diagnose(readings):
+def diagnose(readings, advice=True):
     """readings: PV -> value, or an Exception when the PV did not answer.
 
-    Returns (ok, lines): one line per part, then what to do when not ok.
+    Returns (ok, lines): one line per part, then (``advice``) what to do when
+    not ok.  stop.sh asks without advice: it stops the IOCs itself.
     """
     lines, ok, stuck = [], True, False
     for label, pv, says_connected in PARTS:
@@ -83,7 +85,10 @@ def diagnose(readings):
             if not isinstance(v, Exception) and not isinstance(out, Exception) and v is not None:
                 extra = f" (UCA {float(v):.2f} V, output {'ON' if int(float(out)) else 'OFF'})"
         lines.append(f"[OK]   {label}{extra}")
-    if not ok:
+    if not ok and not advice:
+        if stuck:
+            lines.append(STUCK)
+    elif not ok:
         lines.append("")
         lines.append("The microwaves cannot be fully controlled. To get control back:")
         lines.append(PANEL)
@@ -135,6 +140,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--uca", action="store_true",
                         help="ask the UCA supply itself (*IDN?), not the IOCs")
+    parser.add_argument("--brief", action="store_true",
+                        help="which part is down, without the what-to-do steps")
     args = parser.parse_args(argv)
     if args.uca:
         ok, text = uca_identity()
@@ -149,7 +156,7 @@ def main(argv=None):
     os.environ["EPICS_CA_ADDR_LIST"] = CA_LIST
     os.environ["EPICS_CA_AUTO_ADDR_LIST"] = "NO"
     from aioca import caget
-    ok, lines = diagnose(asyncio.run(read_all(caget)))
+    ok, lines = diagnose(asyncio.run(read_all(caget)), advice=not args.brief)
     print("\n".join(lines))
     return 0 if ok else 1
 

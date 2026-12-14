@@ -33,13 +33,27 @@ quit_session() {   # screen session name, process pattern
 }
 
 step "1. Microwaves (Utsav's stop: RF off, safe UCA baseline)"
-if screen -ls | grep -q "\.ioc-manager"; then
+mw_up() { screen -ls 2>/dev/null | grep -qE "[0-9]+\.(ioc-manager|mw_[a-z0-9_-]+)[[:space:]]"; }
+if mw_up; then
     timeout 180 ./scripts/microwave_physical.sh stop 2>&1 | tail -6
-    if screen -ls | grep -q "\.ioc-manager"; then
+    if mw_up; then
+        # Ells (2026-12-14): a stop that leaves the microwave IOCs running ends in a
+        # reboot, which kills them without sending anything.  So: say what is
+        # down, send RF off and UCA 5.0 V where an IOC still answers, and stop
+        # them (tools/microwave_clear.py; it never switches the UCA output off).
         echo
-        echo "[WARN] the microwave stop kept its IOCs: it could not read back RF off and the UCA at 5 V."
-        echo "       The rest of this stop goes on. Which part is down, and what to do:"
-        microwave_health | sed 's/^/       /'
+        echo "[WARN] Utsav's microwave stop kept its IOCs: it could not read back RF off and the UCA at 5 V."
+        microwave_health --brief | sed 's/^/       /'
+        echo "       Stopping them anyway: RF off and UCA 5.0 V are sent first where an IOC answers."
+        "$PY" tools/microwave_clear.py 2>&1 | sed 's/^/       /'
+        # anything still there (ownership not provable): stop the sessions by name,
+        # the IOCs first, their manager last
+        for s in $(screen -ls 2>/dev/null | grep -oE "[0-9]+\.mw_[a-z0-9_-]+") \
+                 $(screen -ls 2>/dev/null | grep -oE "[0-9]+\.ioc-manager"); do
+            screen -S "$s" -X quit && echo "       [STOPPED] $s (by name)"
+        done
+        echo "[CHECK] Genesis could not confirm the microwave hardware state: look at the UCA supply's"
+        echo "        front panel (output ON at about 5.0 V) and the Lab Brick (RF off)."
     fi
 else
     echo "[--] not running"
