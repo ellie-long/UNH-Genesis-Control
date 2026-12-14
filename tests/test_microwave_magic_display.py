@@ -49,6 +49,16 @@ def test_irradiated_d_butanol_at_5_tesla():
     assert "d-butanol" in dev.pvs["MagicStatus"].value
 
 
+def test_a_reversed_field_gives_the_same_positive_frequencies():
+    # Elena Long (2026-12-14): the magnet may run with negative current; the
+    # frequencies are from |B|, the field read-back keeps its sign
+    Device, dev, _ = supervisor("Irradiated")
+    Device.publish_magic(dev, "d-butanol", -5.0)
+    assert dev.pvs["MagicPlusGHz"].value == pytest.approx(28.0236 * 5.0)
+    assert dev.pvs["MagicMinusGHz"].value == pytest.approx(28.0438 * 5.0)
+    assert dev.pvs["MagicFieldT"].value == -5.0
+
+
 @pytest.mark.parametrize("dopant,material,field", [("None", "d-butanol", 5.0),
                                                     ("Irradiated", None, 5.0),
                                                     ("Irradiated", "d-propanediol", 5.0),

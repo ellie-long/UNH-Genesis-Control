@@ -18,8 +18,8 @@ from genesis_common.serial_tcp_base import SerialTcpConnection
 from magnet_ioc import interlocks
 from magnet_ioc.ips120_protocol import (IPSClient, IPSError, decode_status, decode_xmn,
                                         format_current, parse_numeric_response)
-from magnet_ioc.ips120_sequences import (MagnetConfig, MagnetSequencer, choose_sweep_rate,
-                                         next_ramp_target)
+from magnet_ioc.ips120_sequences import (MagnetConfig, MagnetSequencer, Refused, choose_sweep_rate,
+                                         next_ramp_target, validate_current)
 
 SCALE = 200.0
 BANDS = ((20.0, 3.0), (40.0, 2.0), (65.0, 1.0))
@@ -456,13 +456,13 @@ def test_permit_blocks(override, expect):
     assert not ok and reason.startswith(expect), reason
 
 
-def test_expert_mode_allows_down_to_16_inches():
+def test_the_lhe_floor_is_20_inches_and_expert_is_not_a_permit_setting():
+    # Ells (2026-12-14): Expert no longer lowers the floor; the magnet IOC
+    # bypasses the whole permit instead (tests/test_magnet_device.py)
     now = 1000.0
     cfg, rd = _readings(now, **{"UNH:GEN:CRYO:MAG:LHE:Magnet_LI": 17.0})
-    assert not interlocks.evaluate(cfg, rd, now, expert=False)[0]
-    assert interlocks.evaluate(cfg, rd, now, expert=True) == (True, "OK")
-    cfg, rd = _readings(now, **{"UNH:GEN:CRYO:MAG:LHE:Magnet_LI": 15.0})
-    assert not interlocks.evaluate(cfg, rd, now, expert=True)[0]
+    assert interlocks.evaluate(cfg, rd, now)[1] == "magnet LHe 17.0 in < 20 in"
+    assert not hasattr(cfg, "lhe_min_expert_in")
 
 
 def test_warm_magnet_uses_the_warm_vacuum_limit():
@@ -544,3 +544,186 @@ def test_q4_is_confirmed_from_the_reply_and_a_power_cycle_undoes_it(rig):
     r.ips.read_demand_current()
     assert not r.ips.extended and r.ips.current_decimals == 3
     assert r.ips.set_resolution(False) is True and r.emu.resolution == 0
+
+
+# ------------------------------------------------------------------ toward zero (2026-12-14)
+# Ells: it must always be possible to take the magnet to 0 A, whatever the
+# liquid level.  A move toward zero needs no cryogenics permit; TO ZERO also
+# matches and opens the switch from persistent; the supply is bipolar.
+LOW_LHE = (False, "magnet LHe 15.0 in < 20 in")
+
+
+async def to_zero(r):
+    assert r.seq.start_to_zero()
+    await r.seq._preempt
+
+
+def test_a_ramp_down_never_needs_the_permit(rig):
+    r = _driven_at(rig, 20.0)
+    r.permit_value = LOW_LHE
+    _ramp(r, 10.0)
+    assert r.states[-1] == "COMPLETE / HOLD", r.events
+    assert abs(r.emu.output - 10.0) < 0.001
+    assert any("toward zero: cryogenics permit not needed" in m for k, m in r.events)
+
+
+def test_a_ramp_down_goes_on_when_the_permit_is_lost(rig):
+    r = _driven_at(rig, 20.0)
+
+    async def go():
+        r.seq.start("ramp", r.seq.ramp, 5.0)
+        await asyncio.sleep(0.3)
+        r.permit_value = LOW_LHE
+        await finish(r.seq)
+    run(go())
+    assert r.states[-1] == "COMPLETE / HOLD", r.events
+    assert abs(r.emu.output - 5.0) < 0.001
+
+
+def test_a_ramp_to_zero_reaches_zero(rig):
+    r = _driven_at(rig, 5.0)
+    r.permit_value = LOW_LHE
+    _ramp(r, 0.0)
+    assert r.states[-1] == "COMPLETE / HOLD", r.events
+    assert abs(r.emu.output) < 0.0005
+
+
+def test_to_zero_from_persistent_with_the_permit_blocked(rig):
+    r = rig(permit=LOW_LHE)
+    r.emu.heater_on = r.emu.switch_open = False
+    r.emu.persistent_current = r.emu.magnet = r.emu.output = 15.0
+    run(to_zero(r))
+    assert r.states[-1] == "AT ZERO / HOLD", r.events
+    cmds = r.commands()
+    assert "H1" in cmds and "H2" not in cmds and cmds.index("H1") < cmds.index("I0.000")
+    assert r.emu.switch_open and abs(r.emu.magnet) < 0.0005
+
+
+def test_to_zero_stops_a_ramp_up_and_takes_the_magnet_down(rig):
+    r = rig()
+
+    async def go():
+        r.seq.start("ramp", r.seq.ramp, 15.0)
+        await asyncio.sleep(0.3)
+        await to_zero(r)
+    run(go())
+    assert r.states[-1] == "AT ZERO / HOLD", r.events
+    assert ("stopped", "ramp: HOLD requested") in r.events
+    assert abs(r.emu.output) < 0.0005
+
+
+def test_to_zero_waits_for_the_outage_procedure(rig):
+    r = rig()
+
+    async def go():
+        outage = asyncio.ensure_future(r.seq.outage())
+        await asyncio.sleep(0)
+        assert not r.seq.start_to_zero()
+        await outage
+    run(go())
+    assert ("refused", "TO ZERO: the outage procedure is running") in r.events
+
+
+def test_a_negative_target_and_back(rig):
+    r = rig()
+    _ramp(r, -5.0)
+    assert r.states[-1] == "COMPLETE / HOLD", r.events
+    assert "I-5.000" in r.commands() and abs(r.emu.output + 5.0) < 0.001
+    _ramp(r, 0.0)
+    assert abs(r.emu.output) < 0.0005
+
+
+def test_through_zero_stops_at_zero_when_the_leg_away_is_blocked(rig):
+    r = _driven_at(rig, 5.0)
+    r.permit_value = LOW_LHE
+    _ramp(r, -5.0)
+    assert r.states[-1] == "AT 0 A: magnet LHe 15.0 in < 20 in", r.states[-3:]
+    assert abs(r.emu.output) < 0.0005 and "I-5.000" not in r.commands()
+
+
+def test_through_zero_with_the_permit(rig):
+    r = _driven_at(rig, 5.0)
+    _ramp(r, -5.0)
+    assert r.states[-1] == "COMPLETE / HOLD", r.events
+    cmds = [c for c in r.commands() if c.startswith("I")]
+    assert cmds == ["I0.000", "I-5.000"] and abs(r.emu.output + 5.0) < 0.001
+
+
+def test_a_ramp_away_from_zero_needs_the_permit_either_way(rig):
+    for target in (5.0, -5.0):
+        r = rig(permit=LOW_LHE)
+        _ramp(r, target)
+        assert r.states[-1].startswith("REFUSED: blocked"), r.states[-3:]
+        assert not [c for c in r.commands() if c[:1] in "IS"]
+
+
+def test_negative_persistent_magnet_goes_to_zero_with_the_permit_blocked(rig):
+    r = rig(permit=LOW_LHE)
+    r.emu.heater_on = r.emu.switch_open = False
+    r.emu.persistent_current = r.emu.magnet = r.emu.output = -10.0
+    run(to_zero(r))
+    assert r.states[-1] == "AT ZERO / HOLD", r.events
+    assert abs(r.emu.magnet) < 0.0005
+
+
+def test_a_target_outside_r21_r22_is_refused(rig):
+    r = rig(emu=IPS120(clock=time.monotonic, time_scale=SCALE, safe_limits_a=(-0.1, 67.9)))
+    _ramp(r, -5.0)
+    assert r.states[-1].startswith("REFUSED: target -5 A outside"), r.states[-3:]
+    assert any("outside the supply's safe limits -0.1 to 67.9 A" in m for k, m in r.events)
+    assert not [c for c in r.commands() if c.startswith("I")]
+
+
+def test_signed_limits():
+    validate_current(-64.9, "t", 65.0, -65.0)
+    validate_current(0.0, "t", 65.0, 0.0)
+    for bad in (-65.0, 65.0, float("nan")):
+        with pytest.raises(Refused):
+            validate_current(bad, "t", 65.0, -65.0)
+    with pytest.raises(Refused):
+        validate_current(-1.0, "t", 65.0, 0.0)
+    assert next_ramp_target(5.0, -5.0, 0.001, BANDS) == 0.0
+    assert next_ramp_target(0.0, -45.0, 0.001, BANDS) == -20.0
+    assert next_ramp_target(-45.0, -10.0, 0.001, BANDS) == -40.0
+    assert choose_sweep_rate(-19.995, -40.0, BANDS) == 2.0
+
+
+def test_toward_zero_ignores_inductance_mismatches(rig):
+    # R24 and the V / dI/dt both read 20 H (not 38 +/- 25%): logged, not a stop
+    r = rig(emu=IPS120(clock=time.monotonic, time_scale=SCALE, inductance_h=20.0))
+    r.emu.output = r.emu.magnet = 10.0
+    _ramp(r, 0.0)
+    assert r.states[-1] == "COMPLETE / HOLD", r.events
+    warnings = [m for k, m in r.events if k == "warning"]
+    assert any(m.startswith("R24 20 H") for m in warnings), warnings
+    assert any("while ramping toward zero" in m for m in warnings), warnings
+    _ramp(r, 5.0)                                     # away from zero: refused
+    assert r.states[-1].startswith("REFUSED: inductance mismatch"), r.states[-3:]
+
+
+def test_to_zero_starts_from_a_quenched_status(rig):
+    r = _driven_at(rig, 10.0)
+    r.emu.system = 1                                  # QUENCHED showing (cleared by HOLD)
+    run(to_zero(r))
+    assert r.states[-1] == "AT ZERO / HOLD", r.events
+    assert any("QUENCHED at the start" in m for k, m in r.events)
+    assert abs(r.emu.output) < 0.0005
+    r2 = _driven_at(rig, 10.0)
+    r2.emu.system = 1
+    _ramp(r2, 15.0)                                   # away from zero: refused
+    assert r2.states[-1].startswith("REFUSED: supply status QUENCHED"), r2.states[-3:]
+
+
+def test_hold_during_the_take_over_wins(rig):
+    r = rig()
+
+    async def go():
+        r.seq.start("ramp", r.seq.ramp, 15.0)
+        await asyncio.sleep(0.3)
+        assert r.seq.start_to_zero()
+        await asyncio.sleep(0)                        # TO ZERO is waiting for the ramp to stop
+        await r.seq.hold("operator")
+        await r.seq._preempt
+    run(go())
+    assert ("stopped", "to zero: HOLD pressed before it started") in r.events
+    assert r.emu.activity == 0 and r.emu.output > 0.0

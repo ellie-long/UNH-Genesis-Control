@@ -79,9 +79,9 @@ def test_existing_physical_coverage_unchanged():
         "Cryo": 171,  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
         "ssRF": 97,
         "Microwave": 124,           # + 7 Expert-mode supervisor records
-        "Magnet": 67,           # magnet_ioc (+ RESOLUTION; + NMR target, fringe fit 2026-11-06)
+        "Magnet": 68,           # magnet_ioc (+ RESOLUTION; + NMR target, fringe fit 2026-11-06; + TO_ZERO 2026-12-14)
     }
 
-    assert report["total"] == 459  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
+    assert report["total"] == 460  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08); +1 magnet TO_ZERO (2026-12-14)
     assert len(report["invalid_archive_references"]) == 0
-    assert len(registry) == 459  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
+    assert len(registry) == 460  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08); +1 magnet TO_ZERO (2026-12-14)

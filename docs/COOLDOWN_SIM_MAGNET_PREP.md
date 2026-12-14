@@ -72,7 +72,9 @@ precondition for every magnet command that changes the current or the switch
   `ls224_magnet`; question 91 for the full list);
 - **the level-meter checks pass (the most important part):** the magnet LHe
   reading is connected, `valid`, recent, and >= 20" (>= 16" with the Expert
-  option);
+  option). **Changed 2026-12-14:** the permit applies to moves away from 0 A
+  only. TO ZERO, a ramp down and the first leg of a ramp through zero never
+  need it, and Expert bypasses the whole permit (see magnet_ioc/PORTING.md);
 - **missing data blocks:** a disconnected, stale or absent cryogenics reading
   counts as "not running", never as "OK". The magnet IOC reads these as
   Genesis PVs, so if the cryo IOCs are down, the magnet is blocked rather than

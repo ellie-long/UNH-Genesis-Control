@@ -6,12 +6,17 @@ subsystem is running; the magnet LHe level-meter checks matter most.
 Missing, disconnected or stale cryogenics data BLOCKS -- it never lets a
 command through.  HOLD, heater OFF and the outage button never need it.
 
+Elena Long (2026-12-14): nor does any move toward 0 A (TO ZERO, a ramp down,
+the first leg of a ramp through zero): it must always be possible to take the
+magnet to zero, whatever the liquid level (ips120_sequences).  Expert mode
+(the magnet IOC's EXPERT) bypasses this permit completely; it no longer just
+lowers the LHe floor.
+
 Checks (every threshold is a setting; provisional ones name their question):
 
 * the cryogenics IOCs are up: their ``MAN:<ioc>_time`` heartbeats are recent
   (question 91: which IOCs, how recent);
-* the magnet LHe level is connected, recent and >= 20" (>= 16" in Expert
-  mode, AMI's minimum operating level; Ells 2026-10-22);
+* the magnet LHe level is connected, recent and >= 20" (Ells 2026-10-22);
 * the magnet thermometers are not warming (question 87: which, how warm);
 * the shells' vacuum is not in alarm: 1e-5 Torr with the magnet's bottom
   below 80 K, 1e-4 Torr above (Ells, question 3).
@@ -34,7 +39,6 @@ P = "UNH:GEN:CRYO"
 class PermitConfig:
     lhe_pv: str = f"{P}:MAG:LHE:Magnet_LI"
     lhe_min_in: float = 20.0
-    lhe_min_expert_in: float = 16.0
     #: IOC name -> heartbeat PV (question 91)
     heartbeats: dict = field(default_factory=lambda: {
         "lhe_magnet": f"{P}:MAG:LHE:MAN:lhe_magnet_time",
@@ -88,7 +92,7 @@ def _num(r: Reading | None) -> float:
     return v if math.isfinite(v) else math.nan
 
 
-def evaluate(cfg: PermitConfig, readings: dict, now: float, expert: bool = False) -> tuple[bool, str]:
+def evaluate(cfg: PermitConfig, readings: dict, now: float) -> tuple[bool, str]:
     """(ok, reason).  ``readings``: PV -> Reading (absent = not connected)."""
     for ioc, pv in cfg.heartbeats.items():
         beat = _num(readings.get(pv))
@@ -102,7 +106,7 @@ def evaluate(cfg: PermitConfig, readings: dict, now: float, expert: bool = False
         return False, "magnet LHe level not available"
     if now - lhe.timestamp > cfg.reading_max_age_s:
         return False, f"magnet LHe level stale ({now - lhe.timestamp:.0f} s)"
-    floor = cfg.lhe_min_expert_in if expert else cfg.lhe_min_in
+    floor = cfg.lhe_min_in
     if level < floor:
         return False, f"magnet LHe {level:.1f} in < {floor:g} in"
     temps = {}
@@ -146,7 +150,7 @@ class CryoPermit:
             out[pv] = Reading(v, float(getattr(v, "timestamp", 0.0)), True)
         return out
 
-    async def check(self, expert: bool = False) -> tuple[bool, str]:
+    async def check(self) -> tuple[bool, str]:
         try:
             readings = await self._fetch(self.cfg.pvs())
         except Exception as exc:                 # noqa: BLE001 - no data: blocked
@@ -154,7 +158,7 @@ class CryoPermit:
             self.last = (False, f"cryo readings failed: {exc}"[:60])
             return self.last
         self.readings, self.fetched_at = readings, self.clock()
-        self.last = evaluate(self.cfg, readings, self.clock(), expert)
+        self.last = evaluate(self.cfg, readings, self.clock())
         return self.last
 
     def value(self, pv: str) -> float:

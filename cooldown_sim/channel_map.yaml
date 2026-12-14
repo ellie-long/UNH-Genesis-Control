@@ -253,7 +253,8 @@ instruments:
           'Magnet LHe Level (")' (2021-09 on) and the 2020 'Helium Level (")'.
           Volume: conversions.magnet_lhe_liters (Ells 2026-10-22; bore, solenoid,
           belly, insert-tube segments). Ramps blocked below 20 in; an Expert
-          option allows down to 16 in, AMI's minimum (Ells 2026-10-22).
+          option allowed down to 16 in (Ells 2026-10-22); since 2026-12-14 the floor applies to
+          moves away from 0 A only and Expert bypasses the whole cryo permit.
           Remote control (AMI Model 135/136 manual Rev. 3, section 4.1.4):
           SAMPLE vs UPDATE is the front-panel toggle only, no serial command;
           MEASURE forces one immediate reading (in SAMPLE), HOLD stops

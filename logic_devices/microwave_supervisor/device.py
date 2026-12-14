@@ -506,8 +506,10 @@ class Device:
         else:
             status = f"{dopant.get('name', '?')} {material} at {field:.4f} T"
         ok = plus is not None and minus is not None and have_field
-        self.pvs["MagicPlusGHz"].set(plus * field if ok else 0.0)
-        self.pvs["MagicMinusGHz"].set(minus * field if ok else 0.0)
+        # the frequencies are from |B| (Elena Long, 2026-12-14: the magnet may be
+        # run with negative current, the field reversed); MagicFieldT keeps the sign
+        self.pvs["MagicPlusGHz"].set(plus * abs(field) if ok else 0.0)
+        self.pvs["MagicMinusGHz"].set(minus * abs(field) if ok else 0.0)
         self.pvs["MagicFieldT"].set(field if have_field else 0.0)
         self.pvs["MagicStatus"].set(status[:39])
 

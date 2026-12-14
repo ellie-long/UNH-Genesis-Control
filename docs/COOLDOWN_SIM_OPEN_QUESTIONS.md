@@ -477,6 +477,19 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       reversed. That would flip the sign of P that the fitter reports, and a
       ×−1 can't fix it. Either way, how does the old DAQ's sign of P line up
       with Magic + / Magic −?
+- [ ] 111. **Negative magnet current: the limits.** Genesis now allows
+      negative current (the field reversed; Ells 2026-12-14), down to
+      `min_current: -65.0` A, mirroring the +65 A limit. It also refuses a
+      target outside the supply's own safe-current monitor limits, R21 / R22
+      (manual Sup 03 / 04; they raise the X "outside current limit" flag
+      without limiting the set point). What do R21 / R22 read on the DAQ's
+      supply (the Magnet tab shows them as "Safe limit, negative / positive")?
+      If R21 is 0, every negative target will be refused until it is set.
+      Is −65 A the right negative limit?
+- [ ] 112. **Magic ± with the field reversed.** Magic ± frequencies now use
+      |B|, as the Larmor frequency does, so they never go negative. With the
+      field reversed, which sign of polarization does Magic + give, and should
+      the screens label it?
 
 **Sim decisions**
 - [ ] 31. Review the logbook UCA timeline's 18 ambiguous entries. They are

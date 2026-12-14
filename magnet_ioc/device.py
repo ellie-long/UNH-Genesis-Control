@@ -32,8 +32,15 @@ Derived:  MAGNET_CURRENT (R0, the supply current, while driven; R16 while
 Operation:  STATE, OPERATION, BUSY, HEATER_PROGRESS, PERMIT, PERMIT_REASON.
 Commands:  TARGET_CURRENT, TARGET_FIELD (sets TARGET_CURRENT by the field
     equation), TARGET_NMR (MHz of the target's nucleus, TARGET_NUCLEUS: the
-    deuteron, or the proton for NH3; any of the three fills in the others), RAMP, HOLD, HEATER_ON_CMD, HEATER_OFF_CMD, MATCH, OUTAGE (the
-    red button), EXPERT (allows ramps down to 16" of magnet LHe).
+    deuteron, or the proton for NH3; any of the three fills in the others), RAMP, TO_ZERO, HOLD, HEATER_ON_CMD, HEATER_OFF_CMD, MATCH, OUTAGE (the
+    red button), EXPERT (bypasses every cryogenics interlock).
+Elena Long (2026-12-14), after a ramp down stopped at low LHe:  a move toward
+    0 A never needs the cryogenics permit (TO_ZERO, a ramp down, the first leg
+    of a ramp through zero); TO_ZERO also matches and opens the switch itself
+    from persistent, and stops whatever is running.  0 T or 0 MHz typed as a
+    target means 0 A (RAMP then runs TO ZERO).  The supply is bipolar: targets
+    may be negative (min_current); NMR frequencies are from |B|, and an NMR
+    target keeps the magnet's present polarity.
 Fringe calibration (fringe_cal.py, 2026-11-06): CAL_FIELD / CAL_FRINGE (the
     chart's points), CAL_CLEAR, CAL_FIT -> CAL_SLOPE, CAL_OFFSET, CAL_RMS,
     CAL_EQUATION (B_magnet = slope x B_fringe + offset), CAL_LINE_*.
@@ -93,6 +100,7 @@ class Device(GenesisBaseDevice):
         self.field_offset = float(field_eq.get("offset_t", 0.00003497875))
         self._poll = 0
         self._expert = False
+        self._last_sign = 1.0             # polarity an NMR target keeps (2026-12-14)
         self._event_dir = self._resolve_event_dir(settings.get("magnet_event_dir"))
         # Elena Long (2026-11-06): magnet field vs fringe field, Clear and Fit
         self.fringe_cal = FringeCalibration(self._event_dir / "fringe_calibration")
@@ -144,7 +152,8 @@ class Device(GenesisBaseDevice):
         p["PERMIT"] = b.boolIn("PERMIT", ZNAM="Blocked", ONAM="Permitted", ZSV="MINOR")
         p["HELIUM_LOW_WARNING"] = b.boolIn("HELIUM_LOW_WARNING", ZNAM="Helium OK",
                                            ONAM="LOW HELIUM", OSV="MAJOR")
-        p["TARGET_CURRENT"] = b.aOut("TARGET_CURRENT", EGU="A", PREC=4, DRVL=0.0,
+        p["TARGET_CURRENT"] = b.aOut("TARGET_CURRENT", EGU="A", PREC=4,
+                                     DRVL=min(0.0, self.cfg.min_current + 0.001),
                                      DRVH=self.cfg.max_current - 0.001, initial_value=0.0,
                                      on_update=self._set_target_current)
         self._target = 0.0
@@ -162,7 +171,8 @@ class Device(GenesisBaseDevice):
         # V4: the operator's bypass of the R24 check; never on at start-up
         p["IGNORE_INDUCTANCE"] = b.boolOut("IGNORE_INDUCTANCE", ZNAM="Check", ONAM="BYPASSED",
                                            initial_value=0, on_update=self._set_ignore_inductance)
-        for name, handler in (("RAMP", self._cmd_ramp), ("HOLD", self._cmd_hold),
+        for name, handler in (("RAMP", self._cmd_ramp), ("TO_ZERO", self._cmd_to_zero),
+                              ("HOLD", self._cmd_hold),
                               ("HEATER_ON_CMD", self._cmd_heater_on),
                               ("HEATER_OFF_CMD", self._cmd_heater_off),
                               ("MATCH", self._cmd_match), ("OUTAGE", self._cmd_outage)):
@@ -234,10 +244,25 @@ class Device(GenesisBaseDevice):
 
     # ------------------------------------------------------------ permit
     async def _check_permit(self):
-        ok, reason = await self.permit.check(self._expert)
+        """The cryogenics permit; in Expert mode (Ells, 2026-12-14) every
+        cryogenics interlock is bypassed: the readings are still fetched and
+        shown, and the reason says what the permit would have said."""
+        ok, reason = await self.permit.check()
+        if self._expert:
+            self.pvs["PERMIT"].set(1)
+            self.pvs["PERMIT_REASON"].set(("EXPERT bypass" + ("" if ok else f": {reason}"))[:39])
+            return True, "EXPERT: cryogenics interlocks bypassed"
         self.pvs["PERMIT"].set(1 if ok else 0)
         self.pvs["PERMIT_REASON"].set(str(reason)[:39])
         return ok, reason
+
+    def _note_expert(self, what: str):
+        """Every operation started in Expert mode is recorded with what the
+        permit would have said."""
+        if self._expert:
+            ok, reason = self.permit.last
+            self._event("expert bypass", f"{what}: {'permit OK' if ok else reason}",
+                        permit_ok=ok, permit_reason=reason)
 
     # ------------------------------------------------------------ commands
     def _gate(self, pv: str) -> bool:
@@ -249,8 +274,23 @@ class Device(GenesisBaseDevice):
     async def _cmd_ramp(self, _value):
         if self._gate("RAMP"):
             target = float(self.pvs["TARGET_CURRENT"].get())
+            if abs(target) < 1e-9:                   # 0 A (or 0 T, 0 MHz): TO ZERO
+                self._event("request", "RAMP to 0 A: TO ZERO", target=0.0)
+                self.sequencer.start_to_zero()
+                return
             self._event("request", f"RAMP to {target:.3f} A", target=target, expert=self._expert)
+            self._note_expert(f"RAMP to {target:.3f} A")
             self.sequencer.start("ramp", self.sequencer.ramp, target)
+
+    async def _cmd_to_zero(self, _value):
+        """TO ZERO (Ells, 2026-12-14): always ramps the magnet to 0 A."""
+        if self._gate("TO_ZERO"):
+            self._target, self._target_field = 0.0, 0.0
+            for name in ("TARGET_CURRENT", "TARGET_FIELD", "TARGET_NMR"):
+                self._show_target(name, 0.0)
+            self._target_accepted()
+            self._event("request", "TO ZERO", target=0.0)
+            self.sequencer.start_to_zero()
 
     async def _cmd_hold(self, _value):
         if self._gate("HOLD"):
@@ -259,6 +299,7 @@ class Device(GenesisBaseDevice):
     async def _cmd_heater_on(self, _value):
         if self._gate("HEATER_ON_CMD"):
             self._event("request", "heater ON")
+            self._note_expert("heater ON")
             self.sequencer.start("heater on", self.sequencer.heater_on)
 
     async def _cmd_heater_off(self, _value):
@@ -269,6 +310,7 @@ class Device(GenesisBaseDevice):
     async def _cmd_match(self, _value):
         if self._gate("MATCH"):
             self._event("request", "match supply to magnet")
+            self._note_expert("match")
             self.sequencer.start("match", self.sequencer.match)
 
     async def _cmd_outage(self, _value):
@@ -312,15 +354,30 @@ class Device(GenesisBaseDevice):
         return NMR_GAMMA_MHZ_PER_T.get(self._nucleus)
 
     def _show_nmr(self, field_t):
+        """The NMR frequency is from |B| (Ells, 2026-12-14)."""
         g = self._gamma()
-        self._show_target("TARGET_NMR", round(g * float(field_t), 6) if g else 0.0)
+        self._show_target("TARGET_NMR", round(g * abs(float(field_t)), 6) if g else 0.0)
 
     def _current_for(self, field_t):
-        """The target current (A, 0.1 mA steps) for a field (T), or None out of range."""
-        amps = (float(field_t) - self.field_offset) / self.field_slope
-        if math.isfinite(amps) and 0.0 <= amps < self.cfg.max_current:
+        """The target current (A, 0.1 mA steps) for a field (T), or None out of
+        range.  0 T is 0 A exactly (Ells, 2026-12-14): the equation's offset is
+        the size of the Earth's field, and 0 T means de-energise the magnet."""
+        field_t = float(field_t)
+        if abs(field_t) < 1e-9:
+            return 0.0
+        amps = (field_t - self.field_offset) / self.field_slope
+        if math.isfinite(amps) and self.cfg.min_current < amps < self.cfg.max_current:
             return round(amps, 4)
         return None
+
+    def _field_range_text(self):
+        low = self._field_of(self.cfg.min_current) if self.cfg.min_current < 0 else 0.0
+        return f"{low:.3f} to {self._field_of(self.cfg.max_current):.3f} T"
+
+    def _polarity(self) -> float:
+        """+1 or -1: the sign of the magnet current now, or of the last non-zero
+        one (positive after a fresh start).  An NMR target keeps it."""
+        return self._last_sign
 
     def _set_target_current(self, amps):
         """Elena Long (2026-11-04): whole 0.1 mA only, the supply's finest step
@@ -353,9 +410,9 @@ class Device(GenesisBaseDevice):
             self._target_accepted()
             return
         self._show_target("TARGET_FIELD", self._target_field)
-        top = self._field_of(self.cfg.max_current)
-        self._refuse_target(f"target field {float(field_t):.6g} T is outside 0-{top:.3f} T",
-                            f"REFUSED: field outside 0-{top:.3f} T")
+        span = self._field_range_text()
+        self._refuse_target(f"target field {float(field_t):.6g} T is outside {span}",
+                            f"REFUSED: field outside {span}")
 
     def _set_target_nmr(self, mhz):
         """Elena Long (2026-11-06): the target as an NMR frequency (MHz) of the
@@ -364,13 +421,25 @@ class Device(GenesisBaseDevice):
         until the target material is set, or out of range."""
         if self._is_echo("TARGET_NMR", mhz):
             return
+        if abs(float(mhz)) < 1e-9:            # 0 MHz: 0 A, whatever the material (2026-12-14)
+            self._target, self._target_field = 0.0, 0.0
+            self._show_target("TARGET_CURRENT", 0.0)
+            self._show_target("TARGET_FIELD", 0.0)
+            self._target_accepted()
+            return
         g = self._gamma()
         if g is None:
             self._show_nmr(self._target_field)
             self._refuse_target(f"NMR target {float(mhz):.6g} MHz needs the target material",
                                 "REFUSED: set the target material first")
             return
-        field_t = round(float(mhz) / g, 8)
+        if float(mhz) < 0:
+            self._show_nmr(self._target_field)
+            self._refuse_target(f"NMR target {float(mhz):.6g} MHz: the NMR frequency is "
+                                "|gamma B|", "REFUSED: enter a positive MHz")
+            return
+        # Ells (2026-12-14): the frequency is from |B|; keep the present polarity
+        field_t = (self._polarity() * round(float(mhz) / g, 8)) or 0.0   # never -0.0
         amps = self._current_for(field_t)
         if amps is not None:
             self._target, self._target_field = amps, field_t
@@ -379,7 +448,8 @@ class Device(GenesisBaseDevice):
             self._target_accepted()
             return
         self._show_nmr(self._target_field)
-        top = g * self._field_of(self.cfg.max_current)
+        bound = self.cfg.max_current if self._polarity() > 0 else -self.cfg.min_current
+        top = g * abs(self._field_of(self._polarity() * bound))
         self._refuse_target(f"NMR target {float(mhz):.6g} MHz is outside 0-{top:.2f} MHz "
                             f"({self._nucleus})", f"REFUSED: NMR outside 0-{top:.2f} MHz")
 
@@ -472,14 +542,15 @@ class Device(GenesisBaseDevice):
 
     def _set_expert(self, value):
         self._expert = bool(int(value))
-        self._event("expert", "Expert mode " + ("ON (LHe floor 16 in)" if self._expert else "OFF"))
+        self._event("expert", "Expert mode " + ("ON: every cryogenics interlock bypassed"
+                                                 if self._expert else "OFF"))
 
     # ------------------------------------------------------------ V4 read-backs
     def _publish_cryo(self):
         """HELIUM_LEVEL and FRINGE_FIELD from the Genesis cryo IOCs (V4 had
         them typed in by hand; Ells 2026-10-23: read them)."""
         level = self.permit.value(self.permit_cfg.lhe_pv)
-        floor = self.permit_cfg.lhe_min_expert_in if self._expert else self.permit_cfg.lhe_min_in
+        floor = self.permit_cfg.lhe_min_in
         if math.isfinite(level):
             self.pvs["HELIUM_LEVEL"].set(level)
             self.pvs["HELIUM_LOW_WARNING"].set(1 if level < floor else 0)
@@ -593,8 +664,11 @@ class Device(GenesisBaseDevice):
         self.pvs["MAGNET_CURRENT"].set(magnet)
         self.pvs["FIELD_SOURCE"].set(source)
         self.pvs["FIELD"].set(field)
-        self.pvs["NMR_D"].set(field * GAMMA_D_MHZ_PER_T)
-        self.pvs["NMR_P"].set(field * GAMMA_P_MHZ_PER_T)
+        # the NMR frequencies are from |B| (Ells, 2026-12-14)
+        self.pvs["NMR_D"].set(abs(field) * GAMMA_D_MHZ_PER_T)
+        self.pvs["NMR_P"].set(abs(field) * GAMMA_P_MHZ_PER_T)
+        if abs(magnet) > self.cfg.current_tolerance:
+            self._last_sign = 1.0 if magnet > 0 else -1.0
         seq = self.sequencer
         if seq is not None:
             self.pvs["BUSY"].set(1 if seq.busy else 0)
