@@ -96,9 +96,14 @@ def test_fridge_temperature_columns_and_history():
 
     assert plot.get("type") == "xyplot"
     assert rect(plot) == (880, 114, 710, 600)
+    # the thermometers, then the vapour-pressure temperature in black, drawn
+    # last so it shows over them (Elena Long, 2026-12-10)
     assert [t.findtext("y_pv") for t in plot.iter("trace")] == [
         f"ca://UNH:GEN:HIST:FRIDGE:F{i}_TI" for i in range(1, 12)
-    ]
+    ] + ["ca://UNH:GEN:HIST:FRIDGE:VapT"]
+    last = list(plot.iter("trace"))[-1].find("color/color")
+    assert (last.get("red"), last.get("green"), last.get("blue")) == ("0", "0", "0")
+    assert "vapor" in plot.findtext("title")
     assert {t.findtext("x_pv") for t in plot.iter("trace")} == {
         "ca://UNH:GEN:HIST:FRIDGE:TIME"
     }

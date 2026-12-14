@@ -43,8 +43,8 @@ _OLD = re.compile(r'  <widget type="(?:databrowser|xyplot)" version="[^"]+">\s*<
 def fridge_trend() -> str:
     x, y, w, h = FRIDGE_TREND_BOX
     return "  " + panopticon.history_plot(
-        "Fridge", "Fridge thermometry (K)", x, y, w, h, "FRIDGE",
-        [(s, f"{s}_TI", panopticon.FRIDGE_T[s], 0) for s in FRIDGE_SENSORS],
+        "Fridge", "Fridge thermometry (K); black: vapor-pressure T", x, y, w, h, "FRIDGE",
+        [(s, f"{s}_TI", panopticon.FRIDGE_T[s], 0) for s in FRIDGE_SENSORS] + [panopticon.VAPOR_TRACE],
         [("K", False, 0, 300)], FRIDGE_TREND_SPAN, script=panopticon.fridge_range_script(),
         legend=True)
 

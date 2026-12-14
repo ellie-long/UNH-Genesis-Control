@@ -95,6 +95,15 @@ gets:
 The baseline is a number in this IOC only: no instrument is written, and it
 is forgotten when the IOC restarts.
 
+Vapour-pressure temperature (Elena Long, 2026-12-10)
+----------------------------------------------------
+A source with ``vapor: {hi_torr, hi_kelvin, lo_kelvin}`` is the He-4 vapour
+temperature the Panopticon's readout shows: Manometer-Hi's above SWITCH_TORR
+(its pressure, hi_torr), Manometer-Lo's below, the other gauge's when the picked
+one has none (genesis_common.its90_helium.choose_vapor) -- live from the three
+monitors and, in the back-fill, from their archives sample by sample.  It sits
+on the fridge thermometry plots: where the thermometers meet it is the liquid.
+
 Restart cache (Elena Long, 2026-12-09)
 --------------------------------------
 Groups whose sources the cryo archiver does not record (the fitter's P/Q, the
@@ -128,6 +137,7 @@ import numpy as np
 import yaml
 from softioc import builder
 
+from genesis_common.its90_helium import SWITCH_TORR, choose_vapor
 from genesis_common.upstream_base_device import BaseDevice
 
 #: longest array served (float32: 8 kB, under the 16 kB CA default)
@@ -266,6 +276,16 @@ def hold_at(row_t: np.ndarray, row_v: np.ndarray, grid: np.ndarray, max_hold: fl
     return out
 
 
+def vapor_column(hi_torr: np.ndarray, hi_kelvin: np.ndarray, lo_kelvin: np.ndarray) -> np.ndarray:
+    """choose_vapor, sample by sample: Manometer-Hi's temperature where its
+    pressure is above SWITCH_TORR, Manometer-Lo's elsewhere, the other one where
+    the picked one is NaN."""
+    above = np.nan_to_num(hi_torr, nan=-np.inf) > SWITCH_TORR
+    first = np.where(above, hi_kelvin, lo_kelvin)
+    second = np.where(above, lo_kelvin, hi_kelvin)
+    return np.where(np.isfinite(first), first, np.where(np.isfinite(second), second, np.nan))
+
+
 def archiver_archive_path(settings_file) -> Path | None:
     """archive_path of the archiver configured in ``settings_file`` (an archiver
     settings.yaml), or None if it cannot be read."""
@@ -350,6 +370,7 @@ class Source:
     to: str = ''
     parts: tuple = ()           # a sum: these PVs added, then times scale
     baseline: bool = False      # serve a settable baseline and the change from it
+    vapor: bool = False         # parts are (hi_torr, hi_kelvin, lo_kelvin): choose_vapor, not a sum
 
     @property
     def monitored(self) -> tuple:
@@ -417,9 +438,13 @@ class Group:
         self.latest[key] = self.raw[key] * self.factor[key]
 
     def _sum(self, src) -> None:
-        """A sum's value from its parts' latest values: NaN while any part is."""
+        """A sum's value from its parts' latest values: NaN while any part is.
+        A vapour source: the temperature choose_vapor picks from its parts."""
         values = self.part_raw[src.key]
-        total = sum(values) * src.scale if all(math.isfinite(v) for v in values) else NAN
+        if src.vapor:
+            total = choose_vapor(*values)[0] * src.scale
+        else:
+            total = sum(values) * src.scale if all(math.isfinite(v) for v in values) else NAN
         self.raw[src.key] = self.latest[src.key] = total
 
     def set_base(self, key: str, value) -> None:
@@ -473,13 +498,13 @@ class Group:
         columns = []
         for s in self.sources:
             if s.parts:
-                col = np.zeros(len(grid))
+                held = []
                 for i, pv in enumerate(s.parts):
                     row_t, row_v = read_archive(archive_path, pv, now - self.window - max_hold, now)
-                    col = col + hold_at(row_t, row_v, grid, max_hold)
+                    held.append(hold_at(row_t, row_v, grid, max_hold))
                     if len(row_v) and not math.isnan(row_v[-1]) and now - row_t[-1] <= max_hold:
                         self.part_raw[s.key][i] = row_v[-1]     # until the monitor's first update
-                columns.append(col * s.scale)
+                columns.append((vapor_column(*held) if s.vapor else np.sum(held, axis=0)) * s.scale)
                 self._sum(s)
                 continue
             row_t, row_v = read_archive(archive_path, s.pv, now - self.window - max_hold, now)
@@ -573,6 +598,15 @@ def parse_groups(settings: dict) -> list:
         spec = spec or {}
         sources = []
         for key, src in (spec.get('sources') or {}).items():
+            if isinstance(src, dict) and src.get('vapor'):
+                v = src['vapor']
+                parts = tuple(str(v[k]) for k in ('hi_torr', 'hi_kelvin', 'lo_kelvin'))
+                if src.get('pv') or src.get('pvs') or src.get('unit_pv') or src.get('baseline'):
+                    raise ValueError(f"trend history {name}:{key}: a vapour source takes only vapor, scale, egu")
+                sources.append(Source(str(key), 'vapour T of ' + ', '.join(parts),
+                                      float(src.get('scale', 1.0)), str(src.get('egu', '')),
+                                      parts=parts, vapor=True))
+                continue
             if isinstance(src, dict):
                 if bool(src.get('unit_pv')) != bool(src.get('to')):
                     raise ValueError(f"trend history {name}:{key}: unit_pv and to go together")

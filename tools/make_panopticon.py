@@ -106,6 +106,11 @@ FRIDGE_T = {
     "F9": (140, 70, 20), "F10": (0, 160, 170), "F11": (0, 90, 60),
     "T1": (200, 0, 70), "T3": (40, 40, 140),
 }
+#: the vapour-pressure temperature on the fridge thermometry plots (trend
+#: history FRIDGE:VapT, the readout's Hi/Lo rule), black and drawn last so it
+#: shows over the thermometers: where they meet it is the liquid (Elena Long,
+#: 2026-12-10)
+VAPOR_TRACE = ("Vapor-press. T", "VapT", (0, 0, 0), 0)
 MAGNET_T = {"M1": (200, 30, 30), "M2": (0, 90, 200), "M3": (0, 140, 60), "M4": (210, 120, 0),
             "M5": (110, 50, 170)}
 
@@ -762,8 +767,8 @@ def fridge_space():
                           PRESSURE_TRACES, [PRESSURE_AXIS], 60))
     w.append(key(12, 666, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
     w.append(key(12, 679, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
-    w.append(history_plot("FridgeThermometry", "Fridge thermometry (K)", 188, 314, 282, 224, "FRIDGE",
-                          [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()],
+    w.append(history_plot("FridgeThermometry", "Fridge thermometry (K); black: vapor T", 188, 314, 282, 224, "FRIDGE",
+                          [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()] + [VAPOR_TRACE],
                           [("K", False, 0, 300)], 40,       # linear (Elena Long, 2026-10-24)
                           script=fridge_range_script()))
     w.append(history_plot("FridgeLevel", "Fridge LHe level (in)", 188, 544, 282, 142, "LEVEL",

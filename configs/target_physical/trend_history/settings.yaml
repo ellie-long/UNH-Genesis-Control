@@ -60,6 +60,12 @@ trend_history:
         F11_TI: UNH:GEN:CRYO:FRIDGE:F11_TI
         T1_TI: UNH:GEN:CRYO:MAG:T1_TI
         T3_TI: UNH:GEN:CRYO:MAG:T3_TI
+        # the He-4 vapour-pressure temperature, as the Panopticon's readout
+        # picks it (Manometer-Hi above 5 Torr, Manometer-Lo below): where the
+        # thermometers meet it is the liquid level (Elena Long, 2026-12-10).
+        # All three PVs are in the cryo archiver's list, so it back-fills.
+        VapT: {vapor: {hi_torr: UNH:GEN:CRYO:CELL:Cell_PI, hi_kelvin: UNH:GEN:CRYO:CELL:Cell_VapT,
+                       lo_kelvin: UNH:GEN:CRYO:VAC:LOW:Mano_VapT}, egu: K}
     PRESS:
       # zeros / negatives become gaps so the log plot can autoscale (Elena Long)
       positive_only: true

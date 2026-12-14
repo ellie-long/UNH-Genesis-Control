@@ -697,6 +697,24 @@ def test_thermometer_numbers_are_12pt_and_centred():
         assert _box(w)[2:] == (50, 20), name                       # the boxes themselves unchanged
 
 
+def test_fridge_thermometry_shows_the_vapour_pressure_temperature():
+    """Elena Long (2026-12-10): the vapour-pressure temperature on the fridge
+    thermometry plot, black and drawn last, from the trend history (the
+    readout's Hi/Lo rule, back-filled from the archive)."""
+    plot = _by_name()["Trend_FridgeThermometry"]
+    traces = list(plot.iter("trace"))
+    assert traces[-1].findtext("y_pv") == "ca://UNH:GEN:HIST:FRIDGE:VapT"
+    c = traces[-1].find("color/color")
+    assert (c.get("red"), c.get("green"), c.get("blue")) == ("0", "0", "0")
+    assert "vapor" in plot.findtext("title")
+    sources = history_pvs()
+    assert all(pv in sources["UNH:GEN:HIST:FRIDGE:VapT"] for pv in (
+        "UNH:GEN:CRYO:CELL:Cell_PI", "UNH:GEN:CRYO:CELL:Cell_VapT", "UNH:GEN:CRYO:VAC:LOW:Mano_VapT"))
+    archived = set(pvlist.archiver_explicit_pvs(ROOT))
+    assert {"UNH:GEN:CRYO:CELL:Cell_PI", "UNH:GEN:CRYO:CELL:Cell_VapT",
+            "UNH:GEN:CRYO:VAC:LOW:Mano_VapT"} <= archived            # so it back-fills
+
+
 def test_elena_long_screen_choices_2026_10_24():
     """Elena Long (2026-10-24): a one-click way to the target material, no pink
     fridge shape or label, the fridge LHe trace blue like the magnet's, and

@@ -242,7 +242,8 @@ def test_device_publishes_every_configured_array(th, tmp_path):
     assert recs["PRESS:Pump_Torr"].value[-1] == pytest.approx(0.750062)       # mbar -> Torr
     assert recs["SHELLS:TIME"].EGU == "min" and len(recs["SHELLS:TIME"].value) == 1920   # 2 days at 90 s
     assert recs["Hist_Backfilled"].value == dev.backfilled > 0
-    assert recs["Hist_Sources"].value == 37                                     # 33 + the magnet supply
+    # 33 + the magnet supply + the two vapour temperatures (Cell_PI was already trended)
+    assert recs["Hist_Sources"].value == 39
     assert {"MAGNET:FIELD", "MAGNET:CURRENT", "MAGNET:TIME"} <= set(recs)
     assert {"LEVEL:Magnet_LI", "LEVEL:Fridge_LI", "FLOW:SepFlow_SLM", "FLOW:LPump_SLM",
             "FLOW:RPump_SLM", "PRESS:Mano_PI", "PRESS:Pump_Torr_NOW", "PRESS:OVC_Torr_NOW"} <= set(recs)
@@ -586,3 +587,64 @@ def test_relative_cache_dir_is_under_the_data_root(th, monkeypatch, tmp_path):
     monkeypatch.setenv("GENESIS_DATA_ROOT", str(tmp_path / "data"))
     assert th.resolve_cache_dir("cache/trend_history") == (tmp_path / "data" / "cache" / "trend_history").resolve()
     assert th.resolve_cache_dir(str(tmp_path / "x")) == tmp_path / "x"
+
+
+# ------------------------------------------------------ vapour-pressure temperature
+# Elena Long (2026-12-10): the fridge thermometry plots show the vapour-pressure
+# temperature (the readout's rule: Manometer-Hi above 5 Torr, Manometer-Lo
+# below, the other when the picked one has none), live and back-filled.
+
+HI_T, HI_K, LO_K = ("UNH:GEN:CRYO:CELL:Cell_PI", "UNH:GEN:CRYO:CELL:Cell_VapT",
+                    "UNH:GEN:CRYO:VAC:LOW:Mano_VapT")
+
+
+def _vapor_group(th):
+    (g,) = th.parse_groups({"window": 3600, "interval": 10, "groups": {"FRIDGE": {"sources": {
+        "VapT": {"vapor": {"hi_torr": HI_T, "hi_kelvin": HI_K, "lo_kelvin": LO_K}, "egu": "K"}}}}})
+    return g
+
+
+def test_fridge_group_has_the_vapour_temperature():
+    cfg = yaml.safe_load(SETTINGS.read_text())["trend_history"]
+    assert cfg["groups"]["FRIDGE"]["sources"]["VapT"]["vapor"] == {
+        "hi_torr": HI_T, "hi_kelvin": HI_K, "lo_kelvin": LO_K}
+
+
+def test_vapour_source_live_follows_the_readout_rule(th):
+    from genesis_common.its90_helium import choose_vapor
+    g = _vapor_group(th)
+    (s,) = g.sources
+    assert s.vapor and s.parts == (HI_T, HI_K, LO_K) and s.has_now
+    for hi_torr, hi_k, lo_k in ((68.9, 2.446, float("nan")), (3.0, 1.70, 1.62), (3.0, 1.70, float("nan")),
+                                (8.0, float("nan"), 1.95), (float("nan"), float("nan"), float("nan"))):
+        for i, v in enumerate((hi_torr, hi_k, lo_k)):
+            g.update("VapT", v, i)
+        want = choose_vapor(hi_torr, hi_k, lo_k)[0]
+        got = g.latest["VapT"]
+        assert (math.isnan(want) and math.isnan(got)) or got == want
+
+
+def test_vapour_source_backfills_sample_by_sample(th, tmp_path):
+    now = NOON
+    # Manometer-Hi above 5 Torr for the first half hour, then below
+    write_archive(tmp_path, HI_T, [(now - 3600, 40.0), (now - 1800, 3.0)])
+    write_archive(tmp_path, HI_K, [(now - 3600, 2.30), (now - 1800, 1.75)])
+    write_archive(tmp_path, LO_K, [(now - 1800, 1.60)])               # Lo only in range later
+    g = _vapor_group(th)
+    assert g.backfill(tmp_path, now, 7200) > 0
+    t, v = g.buffer.ordered()
+    early, late = v[0][t < now - 1800], v[0][t >= now - 1800]
+    assert np.all(early == 2.30)                                      # Hi above 5 Torr
+    assert np.all(late == 1.60)                                       # Lo below
+    assert g.latest["VapT"] == 1.60
+
+
+def test_vapor_column_matches_choose_vapor(th):
+    from genesis_common.its90_helium import choose_vapor
+    nan = float("nan")
+    rows = [(68.9, 2.4, nan), (3.0, 1.7, 1.6), (3.0, 1.7, nan), (8.0, nan, 1.9), (nan, nan, 1.5), (nan, nan, nan)]
+    cols = [np.asarray(c, float) for c in zip(*rows)]
+    got = th.vapor_column(*cols)
+    for r, value in zip(rows, got):
+        want = choose_vapor(*r)[0]
+        assert (math.isnan(want) and math.isnan(value)) or value == want
