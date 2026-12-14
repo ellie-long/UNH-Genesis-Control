@@ -6,7 +6,7 @@ These scripts run Genesis on the lab's DAQ computer. They run in WSL
 - the cryo stack;
 - the magnet supply;
 - the NMR: PyNMR plus the Genesis online fitter;
-- the trend history and the master archiver;
+- the trend history and Ben's archiver (`archive_2`; it supersedes the master archiver);
 - Phoebus with the Panopticon;
 - the microwaves.
 
@@ -107,15 +107,13 @@ By hand, once:
 ~/UNH-Genesis-Control/start_cooldown/stop.sh     # or genesis_live_stop.bat
 ```
 
-`start.sh` checks the network and says if the copy is behind its origin. It
-then asks you two things:
+`start.sh` checks the network and says if the copy is behind its origin.
+Magnet control from Phoebus is enabled without asking (Ells, 2026-12-14);
+`--magnet-read-only` leaves it off. It asks you one thing: when to start the
+microwaves. Plug the Vaunix USB in first. Utsav's start then sets the UCA and
+asks **you** to type READY.
 
-1. Whether to enable magnet control from Phoebus. Type `YES` to enable it;
-   press Enter to keep the magnet read-only.
-2. When to start the microwaves. Plug the Vaunix USB in first. Utsav's start
-   then sets the UCA and asks **you** to type READY.
-
-Options: `--no-pynmr`, `--no-phoebus`, `--no-microwaves`. Run `start.sh`
+Options: `--no-pynmr`, `--no-phoebus`, `--no-microwaves`, `--magnet-read-only`. Run `start.sh`
 again at any time to start whatever is missing.
 
 ### PyNMR
@@ -136,10 +134,28 @@ dialog. `screen -r pynmr` shows its console; detach again with Ctrl-a d.
 `start.sh` first checks whether PyNMR is already running, either in that
 session or started by hand from a terminal. If it is, it leaves PyNMR alone.
 
+### Ben's subsystem archiver (`archive_2`, 2026-12-14)
+
+`start.sh` (step 6) starts it; `stop.sh` (step 3) stops it, and each
+recorder closes its files first. It supersedes Utsav's master archiver
+(Ells, 2026-12-14), which `start.sh` no longer starts; `stop.sh` still stops
+one left running from before. It writes one folder per subsystem (cryo,
+microwave, magnet, ssrf) in the Genesis data folder, every 60 s (Ells; the
+viewer can change the rate live), plus the ssRF burn waveforms. The cryo and
+microwave stacks keep their own archivers (the Panopticon's trends refill
+from the cryo archiver's files). Its viewer is not opened at start-up; open
+it when wanted with
+`archive_2/gui/open_archive.sh`. `python archive_2/run.py all status` says
+whether its four recorders are up.
+
+It records 107 of the master archiver's 460 PVs: what it does not
+(polarization among them) is listed in `docs/ARCHIVE_2_COVERAGE_GAPS.md`
+(question 113).
+
 ### Stopping, and restarting Genesis under a running PyNMR
 
 `stop.sh` stops Genesis: the microwaves first, through Utsav's stop, then
-Phoebus, the fitter, the magnet IOC, the trend history, the archiver and
+Phoebus, the fitter, the magnet IOC, the trend history, the archivers and
 the cryo stack. **It never stops PyNMR.** Close PyNMR's window yourself when
 you want it stopped; it may ask "Exit While Running?", which only a person
 should answer.
@@ -202,7 +218,7 @@ Nothing else is touched: the cryo, magnet, fitter, Phoebus and PyNMR stay up.
 `update.sh` refuses while Genesis, live or simulated, is running; PyNMR may
 stay up. It first saves `start.sh`'s two settings edits to
 `~/genesis-local-edits-<time>.patch` and puts the two files back.
-`start.sh` re-applies them, and asks about magnet writes again. Any other
+`start.sh` re-applies them. Any other
 local change stops the update without touching anything.
 
 ## The two settings `start.sh` changes in this copy
@@ -212,7 +228,8 @@ These changes are not committed:
 - **LS455 `tesla_scale` is set to 1.0.** The LS455 reports in tesla
   (`UNIT? = T`). The scale stays at 1.0 until the driver reads the unit
   itself.
-- **Magnet `write_enabled` is set to true**, but only if you type `YES`.
+- **Magnet `write_enabled` is set to true** (control from Phoebus), unless
+  `start.sh --magnet-read-only`.
 
 ## The target material
 

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Start the whole Genesis live system (in WSL or Linux) for a cool-down:
-# cryo stack (+ Pi bridges), trend history, magnet IOC, online fitter, master
-# archiver, PyNMR, Phoebus with the Panopticon, then the microwave stack (you
-# type READY at its physical-sequence prompt).
+# cryo stack (+ Pi bridges), trend history, magnet IOC, online fitter, Ben's
+# archive_2 archiver, PyNMR, Phoebus with the Panopticon,
+# then the microwave stack (you type READY at its physical-sequence prompt).
 # See Cooldown-Quick-Start-Guide.md at the top of the repository, and
 # common.sh for the folder layout and the settings you can change.
 #
 #   start.sh                 # everything
 #   start.sh --no-pynmr      # skip PyNMR          --no-microwaves   skip the microwave stack
 #   start.sh --no-phoebus    # skip Phoebus
+#   start.sh --magnet-read-only   # leave magnet control off (it is on by default)
 #
 # Each part is skipped if it is already running, so a second run only fills in
 # what is missing.  Nothing here answers a safety prompt for you.
@@ -18,9 +19,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 PHOEBUS_JAR="${PHOEBUS_JAR:-$HOME/phoebus/product-5.0.5/product-5.0.5.jar}"
 genesis_env
 
-want_pynmr=1 want_microwaves=1 want_phoebus=1
+want_pynmr=1 want_microwaves=1 want_phoebus=1 magnet_read_only=0
 for arg in "$@"; do
     case "$arg" in
+        --magnet-read-only) magnet_read_only=1 ;;
         --no-pynmr) want_pynmr=0 ;;
         --no-microwaves) want_microwaves=0 ;;
         --no-phoebus) want_phoebus=0 ;;
@@ -72,17 +74,22 @@ step "1. This lab's settings in this copy (not committed)"
 sed -i 's/^  tesla_scale: 0.0001$/  tesla_scale: 1.0     # LIVE: the LS455 reports tesla (UNIT? = T); not committed/' \
     configs/target_physical/ls455/settings.yaml
 grep -q "tesla_scale: 1.0" configs/target_physical/ls455/settings.yaml && echo "[OK]   LS455 tesla_scale 1.0"
+# Ells (2026-12-14): magnet control from Phoebus is on without asking;
+# --magnet-read-only leaves it off for this start
 if grep -q "^  write_enabled: false" configs/magnet_physical/ips120/settings.yaml; then
-    read -r -p "Enable magnet supply CONTROL from Phoebus (writes)? Type YES to enable, Enter for read-only: " ans
-    if [[ "$ans" == "YES" ]]; then
+    if ((magnet_read_only)); then
+        echo "[OK]   magnet read-only (--magnet-read-only)"
+    else
         sed -i 's/^  write_enabled: false$/  write_enabled: true               # LIVE: control from Phoebus; not committed/' \
             configs/magnet_physical/ips120/settings.yaml
-        echo "[OK]   magnet writes ENABLED"
-    else
-        echo "[OK]   magnet read-only"
+        echo "[OK]   magnet control from Phoebus enabled"
     fi
+elif ((magnet_read_only)); then
+    sed -i 's/^  write_enabled: true .*# LIVE: control from Phoebus; not committed$/  write_enabled: false/' \
+        configs/magnet_physical/ips120/settings.yaml
+    echo "[OK]   magnet read-only (--magnet-read-only)"
 else
-    echo "[OK]   magnet writes already enabled in this copy"
+    echo "[OK]   magnet control from Phoebus enabled"
 fi
 
 step "2. Cryo stack (19 IOCs, Pi bridges, cryo archiver)"
@@ -119,8 +126,14 @@ if running genesis-fitter; then echo "[UP] already running"; else
     fi
 fi
 
-step "6. Master archiver (read-only, every subsystem's PVs)"
-"$PY" -m archive.master_service start 2>&1 | tail -1
+step "6. Archiver (read-only): Ben's archive_2"
+# Elena Long (2026-12-14): Ben's archive_2 supersedes Utsav's master archiver
+# (archive.master_service), which is no longer started (Ells).  Cryo,
+# microwave, magnet and ssRF CSVs every 60 s, and the ssRF burn waveforms, in
+# the Genesis data folder; headless here, its viewer opens on demand.  The
+# cryo and microwave stacks' own archivers still run inside their stacks.
+"$PY" archive_2/run.py all start --no-gui 2>&1 | sed 's/^/[archive_2] /'
+echo "          its viewer: $ROOT/archive_2/gui/open_archive.sh"
 
 if ((want_pynmr)); then
     step "7. PyNMR (conda env $PYNMR_CONDA_ENV)"
@@ -184,5 +197,6 @@ fi
 
 step "Running now"
 genesis_sessions | sed 's/^/  /'
+"$PY" archive_2/run.py all status 2>&1 | sed 's/^/  archive_2 /'
 echo
 echo "Stop everything (and copy the data) with: $ROOT/start_cooldown/stop.sh"

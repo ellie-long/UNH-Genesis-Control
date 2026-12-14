@@ -2,7 +2,7 @@
 
 These are the steps that bring up the full live system by hand: cryo, the
 magnet supply, microwaves, NMR (PyNMR plus the online fitter), the trend
-history, the master archiver and Phoebus with the Panopticon. They were first
+history, the archiver and Phoebus with the Panopticon. They were first
 worked out on a laptop on 2026-10-23 and 2026-10-24.
 
 They assume the lab's DAQ computer layout: two folders side by side in the
@@ -119,11 +119,14 @@ screen -dmS genesis-fitter env EPICS_CAS_SERVER_PORT=5100 EPICS_PVA_SERVER_PORT=
   bash -c "python -u -m online_fitter.epics_run --material d-butanol --mode equilibrium --constants-dir $HOME/UNH-Genesis-Control-local_data/archive/events/ssrf/fitter_constants >> logs/genesis-fitter-live.log 2>&1"
 ```
 
-**5. Master archiver** (read-only; records every subsystem's PVs to
-`~/UNH-Genesis-Control-local_data/archive/master`, next to the repository):
+**5. Archiver: Ben's `archive_2`** (read-only; Ells 2026-12-14: it supersedes
+the master archiver, which is no longer started). Cryo, microwave, magnet and
+ssRF CSVs every 60 s, and the ssRF burn waveforms, in one folder per subsystem
+in `~/UNH-Genesis-Control-local_data`, next to the repository:
 ```bash
-python -m archive.master_service start && python -m archive.master_service status
+python archive_2/run.py all start --no-gui && python archive_2/run.py all status
 ```
+Its viewer, when wanted: `archive_2/gui/open_archive.sh`.
 
 **6. PyNMR**, if it isn't already running. In a **new** WSL terminal, so no
 other environment is active under it:

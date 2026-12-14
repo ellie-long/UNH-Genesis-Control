@@ -1,6 +1,8 @@
 # Paths inside this package are relative to this settings file.
 subsystem: microwave
-save_interval_s: 1.0
+# Ells (2026-12-14): 60 s, as Ben recommended (question 106); the viewer
+# can change it live, and the master archiver records every change anyway
+save_interval_s: 60.0
 control_prefix: UNH:GEN:MW:ARCH
 server_port: 5141
 # the Genesis data folder ($GENESIS_DATA_ROOT, else <checkout>-local_data;

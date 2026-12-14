@@ -5,7 +5,7 @@ This guide starts the whole Genesis system for a cool-down with one command:
 - the cryo stack and its Pi bridges
 - the magnet supply
 - the NMR: PyNMR plus the Genesis online fitter
-- the trend history and the master archiver
+- the trend history and Ben's archiver (`archive_2`, which supersedes the master archiver)
 - Phoebus with the Panopticon
 - the microwaves
 
@@ -57,14 +57,13 @@ Do this only while Genesis is stopped. PyNMR may stay running.
 Or double-click `start_cooldown\genesis_live_start.bat`.
 
 The script checks that each instrument answers on the network. It then
-starts everything in order and skips anything already running. It stops to
-ask you two things:
+starts everything in order and skips anything already running. Magnet
+control from the Magnet screen is enabled without asking; `start.sh
+--magnet-read-only` leaves it off. It stops to ask you one thing:
 
-1. **Magnet control from Phoebus?** Type `YES` to allow ramps from the
-   Magnet screen. Press Enter to keep the magnet read-only.
-2. **Start the microwaves now?** Press Enter, or type `skip`. Utsav's
-   microwave start sets the UCA, then asks **you** to type `READY`. The
-   script never answers a safety prompt for you.
+- **Start the microwaves now?** Press Enter, or type `skip`. Utsav's
+  microwave start sets the UCA, then asks **you** to type `READY`. The
+  script never answers a safety prompt for you.
 
 **PyNMR.** If PyNMR isn't running yet, the script starts it the way you
 would by hand:

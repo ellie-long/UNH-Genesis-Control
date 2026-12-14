@@ -29,7 +29,7 @@ def test_settings_are_independent(module,tmp_path):
     assert len({c['server_port'] for c in configs})==4
     assert len({c['control_prefix'] for c in configs})==4
     assert len({c['output'] for c in configs})==4
-    assert all(c['save_interval_s']==1 for c in configs)
+    assert all(c['save_interval_s']==60 for c in configs)   # Ells, 2026-12-14 (question 106)
     assert configs[0]['magnet_fill']['enabled'] is False
 
 

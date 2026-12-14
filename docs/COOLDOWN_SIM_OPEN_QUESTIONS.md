@@ -393,6 +393,9 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       re-reads all of that subsystem's CSVs, so loads slow down as data
       grows (~93 MB/day at 1 s). The shipped `save_interval_s` is 1 s,
       while blimric recommends 60 s. Daily files, and which default rate?
+      **Rate settled (Ells, 2026-12-14): 60 s** in all four settings files;
+      start.sh now runs archive_2 headless alongside the master archiver, and
+      stop.sh stops it. Daily files still open.
 
 **UCA supply (SPD1305X) fails toward full power (raised 2026-12-04)**
 - [ ] 107. **Every protective action turns the UCA output off, and off is
@@ -490,6 +493,14 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       |B|, as the Larmor frequency does, so they never go negative. With the
       field reversed, which sign of polarization does Magic + give, and should
       the screens label it?
+- [ ] 113. **What `archive_2` does not record (Ells to check later).** Since
+      2026-12-14 only Ben's `archive_2` runs (start.sh); it records 107 of
+      the master archiver's 460 PVs, every 60 s, values only. Not recorded:
+      polarization (all of `SSRF:FIT`), the magnet's quench / state / permit /
+      sweep rate, the UCA output state and set point, the supervisor's RF
+      state and Magic +/-, the robot, most ssRF status, and every reading's
+      validity. Full list and checkboxes: `docs/ARCHIVE_2_COVERAGE_GAPS.md`.
+      Which should be added to `archive_2/<subsystem>/pvs.yaml`?
 
 **Sim decisions**
 - [ ] 31. Review the logbook UCA timeline's 18 ambiguous entries. They are

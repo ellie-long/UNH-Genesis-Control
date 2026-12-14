@@ -2,7 +2,7 @@
 # Stop the Genesis live system and copy the data to Windows (a copy: WSL
 # keeps the originals; nothing is ever deleted).
 #
-#   stop.sh                      # microwaves, Phoebus, fitter, magnet, trend history, archiver, cryo
+#   stop.sh                      # microwaves, Phoebus, fitter, magnet, trend history, archivers, cryo
 #   stop.sh --cryo-readonly-kill # if the cryo stop leaves cryo IOCs running (for example it could
 #                                # not disable the cryo archiver): stop them directly.  Genesis never
 #                                # writes the cold board, so its output is unchanged.  The cold-board
@@ -51,7 +51,11 @@ quit_session genesis-fitter "online_fitter.epics_run"
 quit_session genesis-magnet "master_ioc.py -s configs/magnet_physical/ips120"
 quit_session genesis-hist "trend_history -i trend_history"
 
-step "3. Master archiver (stopped properly, so it flushes)"
+step "3. Archiver (stopped properly, so it flushes)"
+# Elena Long (2026-12-14): Ben's archive_2 (it supersedes the master archiver);
+# each recorder closes its files on SIGTERM
+"$PY" archive_2/run.py all stop 2>&1 | sed 's/^/[archive_2] /'
+# the master archiver is no longer started; stop one left from before the change
 "$PY" -m archive.master_service stop 2>&1 | tail -2
 
 step "4. Cryo stack"
