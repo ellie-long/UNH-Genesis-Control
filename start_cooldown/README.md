@@ -171,6 +171,32 @@ bias, Genesis never writes it, and stopping leaves it as it is. If the cryo
 stop leaves cryo IOCs running for another reason, use
 `stop.sh --cryo-readonly-kill`. It stops only the read-only cryo IOCs.
 
+### When the microwaves are stuck (2026-12-10)
+
+After a network drop the UCA supply's IOC kept running but could not reach
+the supply (`*IDN?: [Errno 104] Connection reset by peer`). The Lab Brick,
+robot, supervisor and microwave archiver IOCs had exited. Utsav's stop then
+kept the two survivors, because it stops the microwave IOCs only after it
+reads back RF off and the UCA at 5 V. `start.sh` skipped the microwaves
+because their IOC manager was running. Power-cycling the UCA supply fixed
+the supply.
+
+Now `stop.sh` (when it keeps the IOCs) and `start.sh` (when they are
+running) say which microwave IOC is down or disconnected, and what to do
+(`tools/microwave_health.py`, read-only). To get control back, run
+`start_cooldown/microwave_clear.sh`. It:
+1. shows the same check;
+2. after you look at the UCA's front panel and type `CLEAR`, sends RF off and
+   UCA 5.0 V where an IOC still answers, then stops the microwave IOCs. It
+   never switches the UCA output off (that is no attenuation). A microwave
+   archiver that does not close its files is left running, not killed;
+3. asks the supply itself for `*IDN?`. If it does not answer, power-cycle
+   it, with the VDI-175T off first, because the supply comes back with its
+   output off;
+4. offers to start the microwave stack again (you type READY there).
+
+Nothing else is touched: the cryo, magnet, fitter, Phoebus and PyNMR stay up.
+
 ### Updating
 
 `update.sh` refuses while Genesis, live or simulated, is running; PyNMR may

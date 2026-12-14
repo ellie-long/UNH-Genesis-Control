@@ -35,7 +35,12 @@ quit_session() {   # screen session name, process pattern
 step "1. Microwaves (Utsav's stop: RF off, safe UCA baseline)"
 if screen -ls | grep -q "\.ioc-manager"; then
     timeout 180 ./scripts/microwave_physical.sh stop 2>&1 | tail -6
-    screen -ls | grep -q "\.ioc-manager" && echo "[WARN] the microwave stop kept its IOCs (it could not confirm a safe state); check the UCA and RF, then stop them by hand"
+    if screen -ls | grep -q "\.ioc-manager"; then
+        echo
+        echo "[WARN] the microwave stop kept its IOCs: it could not read back RF off and the UCA at 5 V."
+        echo "       The rest of this stop goes on. Which part is down, and what to do:"
+        microwave_health | sed 's/^/       /'
+    fi
 else
     echo "[--] not running"
 fi

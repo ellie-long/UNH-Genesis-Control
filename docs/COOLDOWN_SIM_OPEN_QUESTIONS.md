@@ -193,6 +193,14 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       (74-5b-c5-25-08-7d). If the UCA socket trouble returns, check for
       another device answering for 192.168.1.19 (an address conflict or
       proxy ARP).
+      **2026-12-10 recurrence (DAQ desktop, during a cool-down):** after a
+      "big network error" the UCA IOC lost the supply (`ERROR`: `*IDN?:
+      [Errno 104] Connection reset by peer`). TCP 5025 accepts (`nc -zv`), but
+      the IOC's *IDN? is reset, through an IOC restart. The Lab Brick, robot,
+      supervisor and microwave archiver IOCs had exited, and `stop.sh` kept
+      the manager and UCA IOC (safety verification could not read the UCA).
+      Same symptom as 2026-10-23, so a VXI-11 fallback in the driver looks
+      worth having.
 - [ ] 99. **NMR supply (Siglent SPD3303X-E):** not in Genesis. It answers at
       192.168.1.17 (VXI-11 *IDN?); its sticker says 192.168.1.5, which
       answers pings but has no instrument ports (not a Siglent MAC). Which

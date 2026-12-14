@@ -159,7 +159,17 @@ fi
 if ((want_microwaves)); then
     step "9. Microwaves"
     if running ioc-manager; then
-        echo "[UP] the microwave IOC manager is already running"
+        # Elena Long (2026-12-10): running is not the same as connected (after a
+        # network drop the UCA IOC ran without the supply and the rest had exited)
+        if microwave_health; then
+            echo "[UP] the microwave stack is already running and connected"
+        else
+            echo "[WARN] the microwave stack is running, but not all of it (above)."
+        fi
+    elif screen -ls 2>/dev/null | grep -qE "[0-9]+\.mw_[a-z0-9_-]+[[:space:]]"; then
+        echo "[WARN] microwave IOCs are running without their IOC manager:"
+        screen -ls | grep -oE "mw_[a-z0-9_-]+" | sort -u | sed 's/^/         /'
+        echo "       Clear them first: $ROOT/start_cooldown/microwave_clear.sh"
     else
         echo "The microwave start checks the Vaunix shim (plug the Vaunix USB in first), sets the UCA"
         echo "to 5.0 V / 0.05 A / OVP 7.0 V / OCP 0.2 A, then asks you to type READY."
