@@ -9,11 +9,11 @@ by comparing `archive.master_registry.build_registry()` with those lists.
 - Master archiver: **460 PVs** (Cryo 171, ssRF 97, Microwave 124, Magnet 68),
   a snapshot every 1 s plus every update as it arrives, with quality, age and
   receive / source times for each reading; split by UTC day.
-- `archive_2`: **107 PVs** (Cryo 63, ssRF 17, Microwave 17, Magnet 10),
+- `archive_2`: **108 PVs** (Cryo 64, ssRF 17, Microwave 17, Magnet 10),
   every one also in the master; the value only, every 60 s; one CSV per
   subsystem per start (question 106); plus the full ssRF burn waveforms,
   which the master did not record.
-- **Not recorded any more: 353 PVs** (Cryo 108, ssRF 80, Microwave 107, Magnet 58).
+- **Not recorded any more: 352 PVs** (Cryo 107, ssRF 80, Microwave 107, Magnet 58).
 
 ## The ones that matter most
 
@@ -42,6 +42,12 @@ by comparing `archive.master_registry.build_registry()` with those lists.
       (the McClellan fits' `data_record` files) reads only the master
       archiver's files; new cool-downs cannot be converted until it reads
       `archive_2` (or the master runs again).
+
+2026-12-15: `Pump_Unit` (the TPG 262's display unit) was added to
+`archive_2/cryo/pvs.yaml`, so its pump and OVC pressures say whether they are
+mbar or Torr, and the Panopticon's trend refill can convert them. Ben's PR #6
+also retired the cryo and microwave stacks' own archivers; the Panopticon's
+trends now refill from `archive_2` after a restart (one point a minute).
 
 The master archiver itself is unchanged in the repository: `python -m
 archive.master_service start` still runs it by hand, and its past sessions
@@ -93,9 +99,9 @@ under `<data root>/archive/master/` are kept.
 
 `MAN:target_status_time`, `auto`, `conditions`, `material`, `production`, `state_applied`, `status`, `unmet`
 
-### UNH:GEN:CRYO:VAC (Cryo, 10)
+### UNH:GEN:CRYO:VAC (Cryo, 9)
 
-`COMM`, `LOW:COMM`, `LOW:MAN:manometer_low_time`, `LOW:Mano_Status`, `LOW:Mano_VapStatus`, `MAN:tpg262_time`, `OVC_Status`, `Pump_IDN`, `Pump_Status`, `Pump_Unit`
+`COMM`, `LOW:COMM`, `LOW:MAN:manometer_low_time`, `LOW:Mano_Status`, `LOW:Mano_VapStatus`, `MAN:tpg262_time`, `OVC_Status`, `Pump_IDN`, `Pump_Status`
 
 ### UNH:GEN:MAG (Magnet, 57)
 

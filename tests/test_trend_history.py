@@ -8,7 +8,8 @@ logic_devices/archiver.py writes them: {safe_pv_name}_{YYYY-MM-DD}.csv with a
 import csv
 import importlib
 import math
-from datetime import datetime, timedelta
+import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -648,3 +649,106 @@ def test_vapor_column_matches_choose_vapor(th):
     for r, value in zip(rows, got):
         want = choose_vapor(*r)[0]
         assert (math.isnan(want) and math.isnan(value)) or value == want
+
+
+# ------------------------------------------------- back-fill from archive_2
+# Elena Long, 2026-12-15: since Ben's PR #6 the cryo archiver does not run;
+# archive_2 is the only recorder and the Panopticon's trends refill from it.
+def write_archive_2(folder: Path, name: str, pvs, rows):
+    """rows: (epoch seconds, [value per pv]) -- written like archive_2's CSVWriter:
+    a 'timestamp_utc' header, UTC ISO stamps with milliseconds and a 'Z', and an
+    empty cell for a value it could not record."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["timestamp_utc", *pvs])
+        for t, values in rows:
+            stamp = datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="milliseconds")
+            w.writerow([stamp.replace("+00:00", "Z"), *values])
+    return path
+
+
+def test_archive_2_times_are_utc(th):
+    t = th.parse_archive_2_time("2026-06-17T16:00:00.250Z")
+    assert t == datetime(2026, 6, 17, 16, 0, 0, 250000, tzinfo=timezone.utc).timestamp()
+    assert th.parse_archive_2_time("garbled") is None
+    assert th.parse_archive_2_time("2026-06-17T16:00:00") is None      # no zone: not archive_2's
+
+
+def test_backfill_from_archive_2_holds_each_minute_row(th, tmp_path):
+    now = NOON
+    rows = [(now - 600 + 60 * k, [4.0 + k, "" if k == 5 else 2.0]) for k in range(10)]
+    write_archive_2(tmp_path / "cryo", "cryo_a.csv", ["UNH:TEST:S0", "UNH:TEST:S1"], rows)
+    g = _group(th)
+    loaded = g.backfill(th.Archive2([tmp_path / "cryo"]), now, max_hold=900)
+    t, v = g.buffer.ordered()
+    by_t = dict(zip(np.round(t - now), zip(v[0], v[1])))
+    assert loaded > 0
+    assert by_t[-590] == (4.0, 2.0) and by_t[-550] == (4.0, 2.0)      # held over the 10 s grid
+    assert by_t[-540] == (5.0, 2.0)
+    assert by_t[-60][0] == 13.0
+    assert by_t[-300][0] == 9.0 and math.isnan(by_t[-300][1])          # an empty cell is a gap
+    assert g.latest["S0"] == 13.0                                       # seeds the live value
+
+
+def test_archive_2_merges_with_the_old_archiver_and_across_starts(th, tmp_path):
+    now = NOON
+    old = tmp_path / "old"
+    old.mkdir()
+    write_archive(old, "UNH:TEST:S0", [(now - 3000, 1.0)])             # before the switch
+    write_archive_2(tmp_path / "cryo", "cryo_1.csv", ["UNH:TEST:S0"], [(now - 1800, [2.0])])
+    write_archive_2(tmp_path / "cryo", "cryo_2.csv", ["UNH:TEST:S0"], [(now - 600, [3.0])])
+    t, text = th.read_archive_text((th.Archive2([tmp_path / "cryo"]), old), "UNH:TEST:S0",
+                                   now - 3600, now)
+    assert list(np.round(t - now)) == [-3000, -1800, -600] and text == ["1.0", "2.0", "3.0"]
+
+
+def test_archive_2_file_last_written_before_the_window_is_not_opened(th, tmp_path):
+    now = NOON
+    path = write_archive_2(tmp_path / "cryo", "cryo_old.csv", ["UNH:TEST:S0"], [(now - 900, [5.0])])
+    os.utime(path, (now - 7200, now - 7200))
+    t, _ = th.Archive2([tmp_path / "cryo"]).text("UNH:TEST:S0", now - 3600, now)
+    assert len(t) == 0
+    os.utime(path, (now - 60, now - 60))
+    t, _ = th.Archive2([tmp_path / "cryo"]).text("UNH:TEST:S0", now - 3600, now)
+    assert len(t) == 1
+
+
+def test_archive_2_unit_converts_the_refilled_pressure(th, tmp_path):
+    now = NOON
+    rows = [(now - 7200, [1000.0, "mbar"])] + [(now - 300 + 60 * k, [1000.0, "Torr" if k >= 3 else "mbar"])
+                                               for k in range(5)]
+    write_archive_2(tmp_path / "cryo", "cryo_a.csv", ["X:Pump_PI", "X:Pump_Unit"], rows)
+    g = _unit_group(th)
+    g.backfill(th.Archive2([tmp_path / "cryo"]), now, max_hold=120)
+    t, v = g.buffer.ordered()
+    by_t = dict(zip(np.round(t - now), v[0]))
+    assert by_t[-200] == pytest.approx(750.062) and by_t[-100] == 1000.0
+    # a window starting between rows still finds the unit in force at its start
+    ut, utext = th.read_unit_archive(th.Archive2([tmp_path / "cryo"]), "X:Pump_Unit", now - 290, now)
+    assert utext[0] == "mbar" and ut[0] == now - 300
+
+
+def test_device_reads_archive_2_under_the_data_root(th, monkeypatch, tmp_path):
+    monkeypatch.setenv("GENESIS_DATA_ROOT", str(tmp_path / "data"))
+    settings = {"channels": ["None"], "archive_2": ["cryo", "magnet"], "backfill": False,
+                "window": 3600, "interval": 12,
+                "groups": {"MAG": {"sources": {"M1_TI": "UNH:GEN:CRYO:MAG:M1_TI"}}}}
+    dev = th.Device("UNH:GEN:HIST", settings)
+    assert isinstance(dev.archive_path, th.Archive2)
+    assert dev.archive_path.folders == [tmp_path / "data" / "cryo", tmp_path / "data" / "magnet"]
+
+
+def test_archive_2_records_every_trended_pv_the_cache_does_not_keep(th):
+    """The lab settings refill from archive_2, and archive_2 records every PV
+    (and unit PV) the refilled groups plot."""
+    cfg = yaml.safe_load(SETTINGS.read_text())["trend_history"]
+    assert set(cfg["archive_2"]) == {"cryo", "magnet", "microwave"}
+    recorded = set()
+    for sub in cfg["archive_2"]:
+        recorded |= set(yaml.safe_load((ROOT / "archive_2" / sub / "pvs.yaml").read_text())["pvs"])
+    missing = {f"{g.name}: {pv}" for g in th.parse_groups(cfg) if not g.restart_cache
+               for s in g.sources for pv in set(s.monitored) | ({s.unit_pv} - {None, ""})
+               if pv not in recorded}
+    assert not missing, sorted(missing)

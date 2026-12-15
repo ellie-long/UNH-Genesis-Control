@@ -1,7 +1,7 @@
 # Trend history (logic_devices/trend_history.py): recent history of the
 # Panopticon's trended PVs, served as waveform PVs so its plots are filled the
-# moment the screen opens; back-filled from the cryo archiver's CSV files at
-# start-up.  A NEW Genesis device: it is not in the live IOC manager yet
+# moment the screen opens; back-filled at start-up from Ben's archive_2 CSVs
+# (and the old cryo archiver's files from before the switch, 2026-12-15).  A NEW Genesis device: it is not in the live IOC manager yet
 # (configs/target_physical/ioc_manager/settings.yaml); the simulated cool-down
 # launches it (its stack table).  Run by hand:
 #   python master_ioc.py -s configs/target_physical/trend_history -i trend_history
@@ -21,17 +21,20 @@ trend_history:
   delay: 1.0
   channels:
   - None
-  # back-fill from the archiver configured here (its archive_path and file naming)
+  # back-fill from Ben's archive_2, the only recorder since his PR #6: its
+  # subsystem folders under the Genesis data root (Elena Long, 2026-12-15)
+  archive_2: [cryo, magnet, microwave]
+  # and from the old cryo archiver's files, for the days before the switch
   archiver_settings: configs/target_physical/archiver/settings.yaml
   backfill: true
   # longest an archived value is held over a gap in the archive (s); the
   # archiver writes on a 0.1% change or every 30 s while the value moves
   max_hold: 900
-  # groups with restart_cache: true (only POL and MAGNET, whose PVs the cryo
-  # archiver does not record) keep their window here, one small file per group
-  # rewritten in place every minute, and reload it at start-up (Elena Long,
-  # 2026-12-09).  A display cache, not a record: the master archiver keeps the
-  # full record of those PVs.  Relative: under the Genesis data root.
+  # groups with restart_cache: true (only POL and MAGNET: the fitter's P/Q are
+  # not archived, and the cache keeps the magnet at full rate, not one a
+  # minute) keep their window here, one small file per group rewritten in
+  # place every minute, and reload it at start-up (Elena Long, 2026-12-09).
+  # A display cache, not a record.  Relative: under the Genesis data root.
   restart_cache_dir: cache/trend_history
   # defaults for every group: 6 h of history, one sample every 12 s (1800 points)
   window: 21600
