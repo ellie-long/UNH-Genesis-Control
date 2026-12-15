@@ -106,9 +106,10 @@ ssh unhpoltarg@mmWaveRobot.local \
 If linking fails, install libusb development files on the Pi. If hardware mode
 finds no devices, check USB permissions and ensure no other process owns the
 Lab Brick. The deployed `vaunix-shim.service` selects physical serial `15033`
-with `--serial 15033`; physical device selection is not configured by a
+with `--serial 15033` and matches its Linux USB descriptor with
+`--usb-serial SN:15033`; physical device selection is not configured by a
 `shim.serial` key in the Genesis YAML. If the physical Lab Brick is replaced,
-update the Pi service unit to the new serial, reload/restart the user service,
+update both serial arguments in the Pi service unit, reload/restart the user service,
 and revalidate `USB? = 1`, `HARDWARE` identity, and RF OFF before operation.
 
 The physical shim matches the Linux USB serial descriptor against `--serial`.
