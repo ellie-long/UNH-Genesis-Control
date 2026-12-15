@@ -438,7 +438,9 @@ class LabBrick:
 class Protocol:
     """Parse one request and return exactly one response line."""
 
-    def __init__(self, brick): self.brick = brick
+    def __init__(self, brick, *, lock_mode=False):
+        self.brick = brick
+        self.lock_mode = lock_mode
 
     def dispatch(self, request):
         try:
@@ -478,7 +480,11 @@ class Protocol:
         if command == "POW": return f"OK {b.set_power(self._number(arguments, command)):.2f}"
         if command == "RF": return f"OK {b.set_rf(self._boolean(arguments, command))}"
         if command == "REF": return f"OK {b.set_reference(self._boolean(arguments, command))}"
-        if command == "TEST_MODE": return f"OK {b.set_test_mode(self._boolean(arguments, command))}"
+        if command == "TEST_MODE":
+            enabled = self._boolean(arguments, command)
+            if self.lock_mode and enabled != b.test_mode:
+                raise VaunixError("changing mode requires a separate shim invocation")
+            return f"OK {b.set_test_mode(enabled)}"
         if command == "SWEEP_START": return f"OK {b.set_sweep_start(self._number(arguments, command)):.0f}"
         if command == "SWEEP_END": return f"OK {b.set_sweep_end(self._number(arguments, command)):.0f}"
         if command == "SWEEP_STEP": return f"OK {b.set_sweep_step(self._number(arguments, command)):.0f}"
@@ -600,16 +606,118 @@ class ControlLease:
         return self.protocol.dispatch(request)
 
 
+class UsbSession:
+    """Bind the vendor handle to one Linux USB enumeration."""
+
+    def __init__(self, brick, usb_serial=None, root=Path("/sys/bus/usb/devices")):
+        self.brick = brick
+        self.usb_serial = usb_serial
+        self.root = root
+        self.device = None
+        self.retry_at = 0.0
+
+    def find(self, serial):
+        if serial is None:
+            return None
+        matches = []
+        for entry in self.root.glob("*"):
+            try:
+                if (entry / "serial").read_text().strip() == str(serial):
+                    bus = (entry / "busnum").read_text().strip()
+                    address = (entry / "devnum").read_text().strip()
+                    matches.append((entry, bus, address, entry.stat().st_ino))
+            except (OSError, UnicodeError):
+                continue
+        return matches[0] if len(matches) == 1 else None
+
+    def present(self):
+        return self.device is not None and self.find(
+            self.usb_serial or self.brick.serial) == self.device
+
+    def open(self):
+        # For the physical service, check the configured serial before giving
+        # the vendor library a chance to open or write to anything.
+        serial = self.usb_serial or self.brick.hardware_serial
+        before = self.find(serial)
+        if serial is not None and before is None:
+            raise VaunixError(f"USB serial {serial} unavailable")
+        self.brick.open()
+        after = self.find(self.usb_serial or self.brick.serial)
+        if after is None or (before is not None and before != after):
+            raise VaunixError("USB enumeration changed during open")
+        self.device = after
+
+    def close(self):
+        self.device = None
+        self.retry_at = time.monotonic() + 1.0
+        try:
+            self.brick.close()
+        except Exception:
+            LOG.exception("closing Vaunix device failed")
+
+
 class Server:
-    def __init__(self, protocol, lease_timeout=6.0):
+    def __init__(self, protocol, lease_timeout=6.0, usb=None):
         self.protocol, self.lock = protocol, asyncio.Lock()
         self.lease = ControlLease(protocol, lease_timeout)
+        self.usb = usb
+
+    def _device_lost(self, reason):
+        LOG.warning("Vaunix device lost: %s", reason)
+        if self.usb.present():
+            self.lease.revoke()  # Attempt mute on an I/O failure while still present.
+        else:
+            self.lease.owner, self.lease.deadline = None, 0.0
+        self.lease.last_error = ""
+        self.usb.close()
+
+    def _maintain(self):
+        if self.usb is not None:
+            if self.usb.device is not None and not self.usb.present():
+                self._device_lost("USB enumeration disappeared or changed")
+            if self.usb.device is None:
+                if time.monotonic() >= self.usb.retry_at:
+                    try:
+                        self.usb.open()  # Includes stop and RF OFF confirmation.
+                    except (VaunixError, OSError) as exc:
+                        LOG.debug("waiting for Vaunix USB: %s", exc)
+                        self.usb.close()
+                if self.usb.device is None:
+                    return
+        self.lease.expire()
+
+    def _dispatch(self, request, client):
+        if self.usb is None:
+            if request.upper() == "USB?":
+                return "0"
+            return self.lease.dispatch(request, client)
+        if not self.usb.present():
+            if self.usb.device is not None:
+                self._device_lost("USB enumeration disappeared or changed")
+            return "ERR DEVICE LOST: Vaunix USB unavailable"
+        verb = request.upper().split(maxsplit=1)
+        verb = verb[0] if verb else ""
+        if verb == "USB?":
+            return "1"
+        reply = self.lease.dispatch(request, client)
+        if not self.usb.present() or (
+                verb in {"READ?", "RF?", "SWEEP?"} and reply.startswith("ERR ")):
+            self._device_lost(reply if reply.startswith("ERR ") else "USB changed during command")
+            return "ERR DEVICE LOST: Vaunix readback unavailable"
+        return reply
+
+    def _disconnect(self, client):
+        if self.usb is not None and not self.usb.present():
+            if self.usb.device is not None:
+                self._device_lost("USB lost before client disconnected")
+            return
+        self.lease.disconnect(client)
 
     async def watchdog(self):
         while True:
             await asyncio.sleep(min(0.1, self.lease.timeout / 4))
             async with self.lock:
-                await asyncio.to_thread(self.lease.expire)
+                await asyncio.to_thread(self._maintain)
 
     async def client(self, reader, writer):
         client = object()
@@ -620,19 +728,19 @@ class Server:
                 else:
                     request = line.decode("ascii", "replace").strip()
                     async with self.lock:
-                        response = await asyncio.to_thread(self.lease.dispatch, request, client)
+                        response = await asyncio.to_thread(self._dispatch, request, client)
                 writer.write((response + "\n").encode("ascii"))
                 await writer.drain()
-        except (ConnectionError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            LOG.debug("Vaunix client connection ended: %s", exc)
         finally:
             async with self.lock:
-                await asyncio.to_thread(self.lease.disconnect, client)
+                await asyncio.to_thread(self._disconnect, client)
             writer.close()
             try:
                 await writer.wait_closed()
-            except ConnectionError:
-                pass
+            except OSError as exc:
+                LOG.debug("Vaunix client socket closed with error: %s", exc)
 
 
 async def run(args):
@@ -641,9 +749,13 @@ async def run(args):
                      test_serial=args.test_serial,
                      minimum_hz=args.minimum_hz,
                      maximum_hz=args.maximum_hz)
-    brick.open()
+    usb = None if args.test_mode else UsbSession(brick, args.usb_serial)
+    if usb is None:
+        brick.open()
     try:
-        server = Server(Protocol(brick), args.lease_timeout)
+        server = Server(Protocol(brick, lock_mode=True), args.lease_timeout, usb)
+        if usb is not None:
+            await asyncio.to_thread(server._maintain)
         listener = await asyncio.start_server(server.client, args.bind, args.port)
         LOG.info("listening on %s", ", ".join(str(s.getsockname()) for s in listener.sockets))
         watchdog = asyncio.create_task(server.watchdog())
@@ -654,7 +766,8 @@ async def run(args):
             watchdog.cancel()
             await asyncio.gather(watchdog, return_exceptions=True)
             async with server.lock:
-                await asyncio.to_thread(server.lease.revoke)
+                if usb is None or usb.present():
+                    await asyncio.to_thread(server.lease.revoke)
     finally:
         brick.close()
 
@@ -665,6 +778,7 @@ def parse_args():
     parser.add_argument("--test-mode", action="store_true",
                         help="call fnLMS_SetTestMode(True); USB hardware is not accessed")
     parser.add_argument("--serial", type=int)
+    parser.add_argument("--usb-serial", help="Linux USB serial descriptor if different from --serial")
     parser.add_argument("--test-serial", type=int,
                         help="vendor test device serial; separate from physical --serial")
     parser.add_argument("--minimum-hz", type=float)

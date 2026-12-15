@@ -1,7 +1,8 @@
-"""Protocol tests; no fake Python library is used or provided."""
+"""Test the shim protocol and USB session behavior without lab hardware."""
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
+from tempfile import TemporaryDirectory
 import unittest
 
 MODULE = Path(__file__).with_name("vaunix_shim.py")
@@ -105,6 +106,54 @@ class SafetyTests(unittest.TestCase):
         with self.assertRaises(shim.VaunixError):
             self.brick.set_frequency(11e9)
         self.assertEqual(self.brick.set_frequency(11.6e9), 11.6e9)
+
+
+class UsbSessionTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.node = self.root / "1-2"
+        self.node.mkdir()
+        (self.node / "serial").write_text("12345")
+        (self.node / "busnum").write_text("1")
+        (self.node / "devnum").write_text("2")
+        self.brick = RecordingBrick()
+        self.brick.test_mode = False
+        self.brick.hardware_serial = self.brick.serial
+        # This stub deliberately keeps returning plausible values when unplugged.
+        self.brick.open = lambda: self.brick.set_rf(False)
+        self.brick.close = lambda: None
+        self.usb = shim.UsbSession(self.brick, root=self.root)
+        self.server = shim.Server(shim.Protocol(self.brick), usb=self.usb)
+        self.client = object()
+        self.server._maintain()
+
+    def ask(self, request):
+        return self.server._dispatch(request, self.client)
+
+    def test_removal_rejects_cached_reads_and_writes(self):
+        self.assertEqual(self.ask("USB?"), "1")
+        self.assertTrue(self.ask("CONTROL ACQUIRE").startswith("OK"))
+        self.assertEqual(self.ask("RF 1"), "OK 1")
+        (self.node / "serial").unlink()
+        self.assertTrue(self.ask("FREQ 11600000000").startswith("ERR DEVICE LOST"))
+        self.assertEqual(self.brick.frequency(), 10e9)
+        self.assertTrue(self.ask("READ?").startswith("ERR DEVICE LOST"))
+        self.assertTrue(self.ask("CONTROL HEARTBEAT").startswith("ERR DEVICE LOST"))
+        self.assertIsNone(self.server.lease.owner)
+
+    def test_replug_at_same_port_revokes_old_lease_and_starts_off(self):
+        self.assertTrue(self.ask("CONTROL ACQUIRE").startswith("OK"))
+        self.assertEqual(self.ask("RF 1"), "OK 1")
+        (self.node / "devnum").write_text("3")
+        self.assertTrue(self.ask("CONTROL HEARTBEAT").startswith("ERR DEVICE LOST"))
+        self.usb.retry_at = 0
+        self.server._maintain()
+        self.assertEqual(self.ask("USB?"), "1")
+        self.assertEqual(self.ask("RF?"), "0")
+        self.assertEqual(self.ask("RF 1"), "ERR control not owned")
+        self.assertTrue(self.ask("CONTROL ACQUIRE").startswith("OK"))
 
 
 if __name__ == "__main__": unittest.main()

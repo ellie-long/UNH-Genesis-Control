@@ -211,11 +211,16 @@ def ask(command):
         s.sendall((command + "\n").encode())
         return f.readline(4096).decode().strip()
 
+usb = ask("USB?")
 identity = ask("*IDN?")
 state = ask("READ?")
 
+print("USB? ->", usb)
 print("*IDN? ->", identity)
 print("READ? ->", state)
+
+if usb != "1":
+    sys.exit("[STOP] Vaunix USB device unavailable or shim lacks USB monitoring")
 
 if not identity.endswith(",HARDWARE"):
     sys.exit(
@@ -369,53 +374,6 @@ asyncio.run(main())
 PY
 }
 
-enable_archiver() {
-    EPICS_CA_ADDR_LIST="127.0.0.1:5067" \
-    EPICS_CA_AUTO_ADDR_LIST=NO \
-    python - <<'PY'
-import asyncio
-import sys
-from aioca import caput, caget
-
-async def main():
-    await caput(
-        "UNH:GEN:Archive_Enable",
-        1,
-        wait=True,
-        timeout=3,
-    )
-
-    await asyncio.sleep(5)
-
-    status = int(
-        await caget(
-            "UNH:GEN:Archive_Status",
-            timeout=3,
-        )
-    )
-
-    count = int(
-        await caget(
-            "UNH:GEN:Archive_PV_Count",
-            timeout=3,
-        )
-    )
-
-    print("Archive_Status   =", status)
-    print("Archive_PV_Count =", count)
-
-    if status != 1 or count <= 0:
-        sys.exit(
-            "[STOP] archiver is not monitoring "
-            "the physical stack"
-        )
-
-    print("[PASS] archiver running")
-
-asyncio.run(main())
-PY
-}
-
 status_stack() {
     EPICS_CA_ADDR_LIST="${ALL_CA}" \
     EPICS_CA_AUTO_ADDR_LIST=NO \
@@ -468,14 +426,6 @@ PVS = [
     (
         "Supervisor RF",
         "UNH:GEN:MW:SUP:RFEnable",
-    ),
-    (
-        "Archive status",
-        "UNH:GEN:Archive_Status",
-    ),
-    (
-        "Archive PVs",
-        "UNH:GEN:Archive_PV_Count",
     ),
 ]
 
@@ -608,18 +558,6 @@ async def main():
         )
     )
 
-    archive = int(
-        await get(
-            "UNH:GEN:Archive_Status"
-        )
-    )
-
-    count = int(
-        await get(
-            "UNH:GEN:Archive_PV_Count"
-        )
-    )
-
     rf_valid = int(await get("UNH:GEN:MW:SRC:MW_RF_VALID"))
     owned = int(await get("UNH:GEN:MW:SRC:MW_CONTROL_OWNED"))
     ready = int(await get("UNH:GEN:MW:SRC:MW_RF_READY"))
@@ -670,11 +608,6 @@ async def main():
             and permit == 1,
             "Supervisor connected and "
             "RF permitted",
-        ),
-        (
-            archive == 1
-            and count > 0,
-            "archiver active",
         ),
     ]
 
@@ -780,10 +713,7 @@ start_stack() {
     prepare_source
 
     echo
-    echo "===== START ARCHIVER ====="
-
-    manager_put archiver 1
-    enable_archiver
+    echo "[INFO] PV recording is managed by start_cooldown via archive_2."
 
     echo
     echo "===== FINAL STATUS ====="

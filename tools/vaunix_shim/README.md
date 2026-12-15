@@ -56,6 +56,7 @@ state before starting the local Vaunix IOC.
 Every request and response is one ASCII line. Units are Hz and dBm.
 
 ```
+USB?        -> 1 for an open physical USB session, 0 in test mode, or ERR if offline
 *IDN?       -> VAUNIX,<model>,<serial>,<library-version>,TEST|HARDWARE
 LIMITS?     -> <minimum-Hz> <maximum-Hz> <minimum-dBm> <maximum-dBm>
 READ?       -> <Hz> <dBm> <rf-0|1> <internal-reference-0|1> <lock-0|1>
@@ -75,10 +76,10 @@ Failures return `ERR <message>` without corrupting the connection.
 
 The IOC exposes sweep start/end/step/time command and readback records, plus
 direction, repeat, bidirectional, external-trigger, run and active records.
-`MW_Connected` reports the live connection. `MW_TestMode` is writable: 0 closes
-the test device and scans for USB hardware; 1 closes hardware and reopens the
-configured vendor test device. A failed switch restores the previous mode. A
-service restart returns to the default mode configured in YAML.
+`MW_Connected` reports successful device communication and control ownership.
+`MW_TestMode` shows whether the vendor library is in test mode. Select vendor
+test mode at process launch with `--test-mode`. The physical service rejects
+runtime mode changes so it cannot bypass USB monitoring.
 
 The vendor LMS-123 test device does not implement stepped-sweep readback, so
 `MW_SweepStepI` is 0 in test mode and step writes return its vendor error.
@@ -105,10 +106,31 @@ ssh unhpoltarg@mmWaveRobot.local \
 If linking fails, install libusb development files on the Pi. If hardware mode
 finds no devices, check USB permissions and ensure no other process owns the
 Lab Brick. The deployed `vaunix-shim.service` selects physical serial `15033`
-with `--serial 15033`; physical device selection is not configured by a
+with `--serial 15033` and matches its Linux USB descriptor with
+`--usb-serial SN:15033`; physical device selection is not configured by a
 `shim.serial` key in the Genesis YAML. If the physical Lab Brick is replaced,
-update the Pi service unit to the new serial, reload/restart the user service,
-and revalidate `HARDWARE` identity plus RF OFF before operation.
+update both serial arguments in the Pi service unit, reload/restart the user service,
+and revalidate `USB? = 1`, `HARDWARE` identity, and RF OFF before operation.
+
+The physical shim matches the Linux USB serial descriptor against `--serial`.
+If the descriptor differs from the Vaunix SDK serial, pass the descriptor
+reported by Linux as `--usb-serial` while keeping the SDK serial in `--serial`.
+For example, inspect device descriptors on the Pi with:
+
+```bash
+for device in /sys/bus/usb/devices/*; do
+    [ -r "$device/serial" ] || continue
+    printf '%s %s %s\n' "$device" "$(cat "$device/product" 2>/dev/null)" "$(cat "$device/serial")"
+done
+```
+
+Removing the Lab Brick invalidates its control lease. The TCP listener stays
+up and reports device loss until the correct USB device returns. The shim
+reopens it, stops sweeps, and checks RF OFF through the vendor API before a
+client can acquire control again. A new operator RF ON request is required.
+USB monitoring detects removal even if the SDK keeps returning cached values.
+RF readback is still the vendor SDK's report and USB presence alone cannot
+detect a device that stays enumerated while the SDK returns plausible stale values.
 
 Vendor test mode is separate from the canonical physical service. Launch
 `vaunix_shim.py` with `--test-mode` and, when needed, `--test-serial` to select

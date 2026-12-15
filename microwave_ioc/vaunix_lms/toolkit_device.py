@@ -23,6 +23,10 @@ class ShimRejected(RuntimeError):
     """The TCP connection works, but the shim rejected the operation."""
 
 
+class DeviceLost(ShimRejected):
+    """The Pi shim can no longer verify its Vaunix device."""
+
+
 class ShimConnection:
     """One persistent, synchronized request/reply connection to the Pi."""
 
@@ -61,6 +65,8 @@ class ShimConnection:
                 self.close()
                 raise OSError("shim returned an incomplete or oversized response")
             reply = raw.decode("ascii", "replace").strip()
+            if reply.startswith("ERR DEVICE LOST:"):
+                raise DeviceLost(reply.removeprefix("ERR "))
             if reply.startswith("ERR "): raise ShimRejected(reply[4:])
             return reply
 
@@ -467,6 +473,18 @@ class Device(BaseDevice):
         for suffix in ("_RF", "_RF_CMD"):
             self.pvs[self.channel + suffix].set(0, process=False)
 
+    def _disconnect_device(self, error):
+        self._rf_generation += 1
+        self._off_confirmed = False
+        self._clear_commands()
+        for suffix in ("_Connected", "_CONTROL_OWNED", "_RF_READY"):
+            self.pvs[self.channel + suffix].set(False)
+        self._unknown(error)
+        self.set_alarm(self.channel)
+        if self.t is not None:
+            self.t.close()
+            self.t = None
+
     def _off(self):
         errors = []
         self._off_confirmed = False
@@ -480,6 +498,8 @@ class Device(BaseDevice):
                           lambda: self.t.set_rf(False)):
             try:
                 operation()
+            except DeviceLost:
+                raise
             except Exception as exc:
                 errors.append(str(exc))
         try:
@@ -487,12 +507,16 @@ class Device(BaseDevice):
             if actual != 0:
                 raise OSError("vendor RF OFF not confirmed")
             self._apply_rf(actual)
+        except DeviceLost:
+            raise
         except Exception as exc:
             self._unknown(exc)
             errors.append(str(exc))
         try:
             if self.t.sweep()[-1] != 0:
                 raise OSError("hardware sweep stop not confirmed")
+        except DeviceLost:
+            raise
         except Exception as exc:
             errors.append(str(exc))
         if errors:
@@ -554,6 +578,8 @@ class Device(BaseDevice):
             if abs(achieved - dbm) > 0.26:      # the Vaunix steps in 0.25 dB
                 raise OSError(f"start-up power reads {achieved} dBm, not {dbm}")
             LOG.info("start-up power set: %.2f dBm", achieved)
+        except DeviceLost:
+            raise
         except (OSError, ShimRejected, ValueError) as exc:
             LOG.error("Vaunix start-up power not applied: %s", exc)
             self.pvs[self.channel + "_RF_ERROR"].set("start-up power not set")
@@ -612,6 +638,8 @@ class Device(BaseDevice):
                     raise OSError("vendor RF ON not confirmed")
                 self._apply(values)
                 self.pvs[self.channel + "_RF_ERROR"].set("")
+            except DeviceLost as exc:
+                self._disconnect_device(exc)
             except Exception as exc:
                 self._clear_commands()
                 # Rejected/failed ON also attempts mute; failed OFF stays unknown
@@ -619,6 +647,9 @@ class Device(BaseDevice):
                 if enabled:
                     try:
                         self._off()
+                    except DeviceLost as lost:
+                        self._disconnect_device(lost)
+                        return
                     except Exception:
                         self._unknown("ON failed; OFF unconfirmed")
                 self.pvs[self.channel + "_RF_ERROR"].set(str(exc).encode()[:39].decode(errors="ignore"))
@@ -738,9 +769,14 @@ class Device(BaseDevice):
                 if suffix == "Run":
                     self.pvs[self.channel + "_SweepActive"].set(
                         achieved)
+        except DeviceLost as exc:
+            self._disconnect_device(exc)
         except ShimRejected as exc:
             LOG.warning("Vaunix rejected %s=%s: %s", name, new_value, exc)
-            self.read_outs()
+            try:
+                self.read_outs()
+            except OSError as read_error:
+                self._disconnect_device(read_error)
         except OSError as exc:
             LOG.error("Vaunix write failed: %s", exc)
             self.reconnect()
@@ -770,6 +806,8 @@ class Device(BaseDevice):
                     if not flag(status["request"], "Supervisor request") and self.pvs[self.channel + "_RF_CMD"].get():
                         self._off()
                     self._supervisor_ok = True
+                except DeviceLost:
+                    raise
                 except Exception:
                     self._expert = False                # no supervisor: normal limits
                     if self._supervisor_ok or self.pvs[self.channel + "_RF_CMD"].get():
@@ -791,16 +829,7 @@ class Device(BaseDevice):
             return True
         except ShimRejected as exc:
             LOG.warning("Vaunix read rejected: %s", exc)
-            self.set_alarm(self.channel)
-            self.pvs[self.channel + "_Connected"].set(False)
-            self.pvs[self.channel + "_CONTROL_OWNED"].set(False)
-            self._unknown(exc)
-            self._off_confirmed = False
-            self.pvs[self.channel + "_RF_READY"].set(False)
-            self._clear_commands()
-            if self.t is not None:
-                self.t.close()
-            self.t = None
+            self._disconnect_device(exc)
             return False
         except (OSError, ValueError) as exc:
             LOG.error("Vaunix read failed: %s", exc)

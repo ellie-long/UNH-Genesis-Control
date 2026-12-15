@@ -110,11 +110,12 @@ def test_commissioned_cryo_lifecycle_membership():
 
         entries = match.group(1).split()
 
-        assert len(entries) == 19, array
+        lifecycle_expected = expected if array == "STOP_ORDER" else expected - {"archiver"}
+        assert len(entries) == len(lifecycle_expected), array
         assert len(entries) == len(set(entries)), array
-        assert set(entries) == expected, array
+        assert set(entries) == lifecycle_expected, array
 
-        # All registered Cryo devices are lifecycle members.
+        # All commissioned physical devices remain lifecycle members.
         assert commissioned <= set(entries), array
 
     # Startup and shutdown retain their intended ordering.
