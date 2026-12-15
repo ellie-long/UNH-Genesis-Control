@@ -55,7 +55,8 @@ class IPS120(Emulator):
 
     def __init__(self, *, inductance_h: float = 38.0, lead_resistance_mohm: float = 12.0,
                  heater_ma: float = 40.0, amps_per_tesla: float = 9.7332,
-                 safe_limits_a: tuple[float, float] = (-0.1, 67.9),
+                 safe_limits_a: tuple[float, float] = (-67.9, 67.9),
+                 current_limit_a: float = 120.0,
                  fast_lead_rate_a_per_min: float = 240.0,
                  switch_open_s: float = 12.0, switch_close_s: float = 12.0,
                  r20_mode: str = "setting", h1_match_tolerance_a: float = 0.0005,
@@ -66,7 +67,13 @@ class IPS120(Emulator):
         self.r_leads = float(lead_resistance_mohm) / 1000.0
         self.heater_ma = float(heater_ma)
         self.amps_per_tesla = float(amps_per_tesla)
+        # R21 / R22: the safe-current MONITOR (manual Sup 03 / 04, p57): outside
+        # them the X status says "outside ... current limit"; they do not limit
+        # the set point.  The lab supply's values are not known (question 111):
+        # symmetric at the AMI rating here.  The set-point limit is Sup 02
+        # ("power supply current limit", p56; no R command reads it).
         self.safe_neg, self.safe_pos = safe_limits_a
+        self.current_limit = float(current_limit_a)
         self.fast_rate = float(fast_lead_rate_a_per_min)
         self.switch_open_s, self.switch_close_s = float(switch_open_s), float(switch_close_s)
         # R20: the configured heater current (Sup 15, manual p52), or the
@@ -232,13 +239,16 @@ class IPS120(Emulator):
                 if self.activity == 4 and a in (1, 2):
                     return refuse                      # clamped: only HOLD unclamps (p34)
                 self.activity = a
+                if a == 0 and self.system in (1, 2):
+                    self.system = 0                    # HOLD clears Quenched / Hot (p22)
                 return b"A" + CR
             if c == "I":
                 try:
                     value = float(arg)
                 except ValueError:
                     return refuse
-                if not (self.safe_neg <= value <= self.safe_pos) or not math.isfinite(value):
+                # signed (manual 7.4); Sup 02 limits the set point both ways
+                if not math.isfinite(value) or abs(value) > self.current_limit:
                     return refuse
                 # the set current's resolution: 0.001 A, 0.0001 A extended (p42)
                 self.target = round(value, 4 if self.resolution in (4, 6) else 3)

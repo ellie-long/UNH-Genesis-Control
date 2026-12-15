@@ -57,9 +57,15 @@ Use `--settings /path/to/settings.yaml` for a single subsystem's custom profile.
 python run.py cryo run --data-root /tmp/genesis-data
 ```
 
-The default shared WSL directory is `/home/shared/cooldown_data`. Give recorder
-accounts write access to that directory; directories/files inherit the shared
-root's group/default ACL permissions. The recorder does not change permissions.
+The default (`data_root: genesis` in each `settings.yaml`) is the Genesis data
+folder, as the Genesis checkout defines it in `archive/data_paths.py`:
+`$GENESIS_DATA_ROOT`, else `<checkout>-local_data/` beside the checkout (on the
+DAQ, `~/UNH-Genesis-Control-local_data/`). Each subsystem writes to its own
+folder there (`cryo/`, `microwave/`, `magnet/`, `ssrf/`), beside Genesis's
+`archive/`, `logs/` and `runtime/`, and `stop.sh` copies it with the rest
+(Elena Long, 2026-12-08). A copy of this package outside a Genesis checkout
+needs `--data-root` or `GENESIS_DATA_ROOT`. The recorder does not change
+permissions.
 Its processes only monitor instrument PVs; they never send hardware commands.
 No instrument IOC is started by this launcher.
 

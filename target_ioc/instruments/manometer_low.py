@@ -137,20 +137,9 @@ class Device(CryoReadOnlyHealth, SerialTcpDevice):
         super().read_outs() if hasattr(super(), "read_outs") else None
         if not self._wants_vapor():
             return
-        name = self.settings.get("vapor_bands", its90_helium.DEFAULT_BAND_FILE)
-        path = name if os.path.isabs(name) else os.path.join(os.getcwd(), name)
-        try:
-            bands = its90_helium.load_bands(path)
-        except OSError as e:
-            log.warning("%s: no vapour-pressure band file (%s); using the two "
-                        "built-in ITS-90 bands", self.device_name, e)
-            return
-        its90_helium.use_bands(bands)
-        for band in bands:
-            log.info("%s: vapour-pressure band %-12s %9.4g .. %9.4g Torr",
-                     self.device_name, band["name"],
-                     band["p_min"] / its90_helium.TORR_TO_PA,
-                     band["p_max"] / its90_helium.TORR_TO_PA)
+        its90_helium.configure_bands(
+            self.settings.get("vapor_bands", its90_helium.DEFAULT_BAND_FILE),
+            self.device_name)
 
     def read_all(self, channel, index):
         pressure, status, raw = self.t.read_pressure()
@@ -159,22 +148,9 @@ class Device(CryoReadOnlyHealth, SerialTcpDevice):
                channel + "_Raw": raw[:39]}
         if not self._wants_vapor():
             return out
-        # The ITS-90 equations are defined for pascals.  The gauge reports
-        # Torr, so the conversion is explicit and in one place - a factor of
-        # 133 here would not raise anything, it would just publish a
-        # believable wrong temperature.
-        if str(self.settings.get("pressure_unit", "Torr")).lower() in ("pa", "pascal"):
-            kelvin, why = its90_helium.pascals_to_kelvin(pressure)
-            torr = pressure / its90_helium.TORR_TO_PA if pressure == pressure else pressure
-        else:
-            kelvin, why = its90_helium.torr_to_kelvin(pressure)
-            torr = pressure
-        out[channel + "_VapT"] = kelvin
-        out[channel + "_VapPhase"] = its90_helium.phase_of(torr)[:39]
-        # A bad LINE already says why on _Status; repeating it on _VapStatus
-        # would send somebody looking for a conversion problem.
-        out[channel + "_VapStatus"] = (status if status != "OK"
-                                       else (why or "OK"))[:39]
+        # Torr -> pascals -> ITS-90, in one shared place (its90_helium).
+        out.update(its90_helium.vapor_readings(
+            channel, pressure, status, self.settings.get("pressure_unit", "Torr")))
         return out
 
 

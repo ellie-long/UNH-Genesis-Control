@@ -64,7 +64,8 @@ def test_discovery_includes_all_registered_iocs():
     lines = [line for line in text.splitlines()
              if line.startswith(key)]
     assert len(lines) == 1
-    assert lines[0][len(key):].split() == expected
+    # plus the trend history (CA 5130), for the Fridge screen's trend
+    assert lines[0][len(key):].split() == expected + ["127.0.0.1:5130"]
 
 
 def test_commissioned_cryo_lifecycle_membership():

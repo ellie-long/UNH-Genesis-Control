@@ -418,9 +418,11 @@ viewed through:
 or the common Genesis archive viewer.
 
 cryo-stop does not command hardware ON or OFF. If the cold-board IOC is
-running, shutdown first confirms Coldboard_Mode is OFF. If that state cannot
-be read, or if it reports ON, the lifecycle refuses to abandon the cold-board
-software owner.
+running, shutdown logs Coldboard_Mode and carries on whatever it reads
+(Ells, 2026-12-08). The cold-board supply is the NMR varactor bias, normally
+ON while running, and its IOC is read-only, so stopping the IOC leaves the
+supply as it is. (Shutdown used to refuse while it read ON or unreadable,
+which blocked every restart.)
 
 Physical start and stop are Ubuntu/WSL operations. The Mac remains the
 development/edit host and is used only for static validation before the exact

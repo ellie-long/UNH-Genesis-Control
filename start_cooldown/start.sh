@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Start the whole Genesis live system (in WSL or Linux) for a cool-down:
-# cryo stack (+ Pi bridges), trend history, magnet IOC, online fitter, subsystem
-# archivers, PyNMR, Phoebus with the Panopticon, then the microwave stack (you
-# type READY at its physical-sequence prompt).
+# cryo stack (+ Pi bridges), trend history, magnet IOC, online fitter, Ben's
+# archive_2 archiver, PyNMR, Phoebus with the Panopticon,
+# then the microwave stack (you type READY at its physical-sequence prompt).
 # See Cooldown-Quick-Start-Guide.md at the top of the repository, and
 # common.sh for the folder layout and the settings you can change.
 #
 #   start.sh                 # everything
 #   start.sh --no-pynmr      # skip PyNMR          --no-microwaves   skip the microwave stack
 #   start.sh --no-phoebus    # skip Phoebus
+#   start.sh --magnet-read-only   # leave magnet control off (it is on by default)
 #
 # Each part is skipped if it is already running, so a second run only fills in
 # what is missing.  Nothing here answers a safety prompt for you.
@@ -18,9 +19,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 PHOEBUS_JAR="${PHOEBUS_JAR:-$HOME/phoebus/product-5.0.5/product-5.0.5.jar}"
 genesis_env
 
-want_pynmr=1 want_microwaves=1 want_phoebus=1
+want_pynmr=1 want_microwaves=1 want_phoebus=1 magnet_read_only=0
 for arg in "$@"; do
     case "$arg" in
+        --magnet-read-only) magnet_read_only=1 ;;
         --no-pynmr) want_pynmr=0 ;;
         --no-microwaves) want_microwaves=0 ;;
         --no-phoebus) want_phoebus=0 ;;
@@ -72,20 +74,25 @@ step "1. This lab's settings in this copy (not committed)"
 sed -i 's/^  tesla_scale: 0.0001$/  tesla_scale: 1.0     # LIVE: the LS455 reports tesla (UNIT? = T); not committed/' \
     configs/target_physical/ls455/settings.yaml
 grep -q "tesla_scale: 1.0" configs/target_physical/ls455/settings.yaml && echo "[OK]   LS455 tesla_scale 1.0"
+# Ells (2026-12-14): magnet control from Phoebus is on without asking;
+# --magnet-read-only leaves it off for this start
 if grep -q "^  write_enabled: false" configs/magnet_physical/ips120/settings.yaml; then
-    read -r -p "Enable magnet supply CONTROL from Phoebus (writes)? Type YES to enable, Enter for read-only: " ans
-    if [[ "$ans" == "YES" ]]; then
+    if ((magnet_read_only)); then
+        echo "[OK]   magnet read-only (--magnet-read-only)"
+    else
         sed -i 's/^  write_enabled: false$/  write_enabled: true               # LIVE: control from Phoebus; not committed/' \
             configs/magnet_physical/ips120/settings.yaml
-        echo "[OK]   magnet writes ENABLED"
-    else
-        echo "[OK]   magnet read-only"
+        echo "[OK]   magnet control from Phoebus enabled"
     fi
+elif ((magnet_read_only)); then
+    sed -i 's/^  write_enabled: true .*# LIVE: control from Phoebus; not committed$/  write_enabled: false/' \
+        configs/magnet_physical/ips120/settings.yaml
+    echo "[OK]   magnet read-only (--magnet-read-only)"
 else
-    echo "[OK]   magnet writes already enabled in this copy"
+    echo "[OK]   magnet control from Phoebus enabled"
 fi
 
-step "2. Cryo stack (18 IOCs, Pi bridges)"
+step "2. Cryo stack (19 IOCs, Pi bridges, cryo archiver)"
 timeout 400 ./scripts/cryo_physical.sh start 2>&1 | grep -E "PASS|FAIL|WARN|READY|UP\]" | tail -8
 
 step "3. Trend history (CA 5130)"
@@ -104,17 +111,29 @@ fi
 
 step "5. Online NMR fitter (CA 5100, sweeps on 8777)"
 if running genesis-fitter; then echo "[UP] already running"; else
+    # every Update Constants is saved under the data root and the newest reloaded at start
+    # (Elena Long, 2026-12-09); without a data root the fitter starts on the material preset
+    fit_constants=""
+    if data_dir="$(genesis_data_root)" && [[ -n "$data_dir" ]]; then
+        fit_constants="--constants-dir '$data_dir/archive/events/ssrf/fitter_constants'"
+    fi
     screen -dmS genesis-fitter env EPICS_CAS_SERVER_PORT=5100 EPICS_PVA_SERVER_PORT=5101 EPICS_CA_MAX_ARRAY_BYTES=262144 \
         EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST=127.0.0.1:5071 PYTHONPATH="$ROOT" \
-        bash -c "$PY -u -m online_fitter.epics_run --material '${FITTER_MATERIAL:-d-butanol}' --mode equilibrium >> logs/genesis-fitter-live.log 2>&1"
+        bash -c "$PY -u -m online_fitter.epics_run --material '${FITTER_MATERIAL:-d-butanol}' --mode equilibrium $fit_constants >> logs/genesis-fitter-live.log 2>&1"
     echo "[STARTED] material ${FITTER_MATERIAL:-d-butanol} (FITTER_MATERIAL in $ENV_FILE; also settable on the fitter screen)"
+    if [[ -n "$fit_constants" ]]; then
+        echo "          reloads the last Update Constants saved in $data_dir/archive/events/ssrf/fitter_constants"
+    fi
 fi
 
-step "6. Subsystem archivers (archive_2, with archive GUI)"
-if ! "$PY" "$ROOT/archive_2/run.py" all start; then
-    echo "[FAIL] Archive startup incomplete; inspect the recorder logs in the configured data root."
-    exit 1
-fi
+step "6. Archiver (read-only): Ben's archive_2"
+# Elena Long (2026-12-14): Ben's archive_2 supersedes Utsav's master archiver
+# (archive.master_service), which is no longer started (Ells).  Cryo,
+# microwave, magnet and ssRF CSVs every 60 s, and the ssRF burn waveforms, in
+# the Genesis data folder; headless here, its viewer opens on demand.  The
+# cryo and microwave stacks' own archivers still run inside their stacks.
+"$PY" archive_2/run.py all start --no-gui 2>&1 | sed 's/^/[archive_2] /'
+echo "          its viewer: $ROOT/archive_2/gui/open_archive.sh"
 
 if ((want_pynmr)); then
     step "7. PyNMR (conda env $PYNMR_CONDA_ENV)"
@@ -143,7 +162,7 @@ fi
 
 if ((want_phoebus)); then
     step "8. Phoebus: the Panopticon"
-    if pgrep -f "[p]anopticon_live.ini" >/dev/null; then echo "[UP] already open"; else
+    if pgrep -f "product-5.0.5.jar" >/dev/null; then echo "[UP] already open"; else
         # in a screen session so it outlives this terminal
         screen -dmS genesis-phoebus bash -c "cd '$ROOT' && java -jar '$PHOEBUS_JAR' -settings configs/phoebus/panopticon_live.ini -resource 'file://$ROOT/gui/genesis_panopticon.bob' >> '$HOME/phoebus_live.log' 2>&1"
         echo "[STARTED] the Panopticon opens in ~20 s"
@@ -153,7 +172,17 @@ fi
 if ((want_microwaves)); then
     step "9. Microwaves"
     if running ioc-manager; then
-        echo "[UP] the microwave IOC manager is already running"
+        # Elena Long (2026-12-10): running is not the same as connected (after a
+        # network drop the UCA IOC ran without the supply and the rest had exited)
+        if microwave_health; then
+            echo "[UP] the microwave stack is already running and connected"
+        else
+            echo "[WARN] the microwave stack is running, but not all of it (above)."
+        fi
+    elif screen -ls 2>/dev/null | grep -qE "[0-9]+\.mw_[a-z0-9_-]+[[:space:]]"; then
+        echo "[WARN] microwave IOCs are running without their IOC manager:"
+        screen -ls | grep -oE "mw_[a-z0-9_-]+" | sort -u | sed 's/^/         /'
+        echo "       Clear them first: $ROOT/start_cooldown/microwave_clear.sh"
     else
         echo "The microwave start checks the Vaunix shim (plug the Vaunix USB in first), sets the UCA"
         echo "to 5.0 V / 0.05 A / OVP 7.0 V / OCP 0.2 A, then asks you to type READY."
@@ -168,5 +197,6 @@ fi
 
 step "Running now"
 genesis_sessions | sed 's/^/  /'
+"$PY" archive_2/run.py all status 2>&1 | sed 's/^/  archive_2 /'
 echo
 echo "Stop everything (and copy the data) with: $ROOT/start_cooldown/stop.sh"

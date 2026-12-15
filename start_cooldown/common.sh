@@ -87,6 +87,12 @@ genesis_data_root() {
     (cd "$ROOT" && "$PY" -c "from archive.data_paths import data_root; print(data_root())" 2>/dev/null)
 }
 
+# the microwave stack: which IOC is down or disconnected, and what to do
+# (tools/microwave_health.py; read-only).  Exit 0 when all of it is connected.
+microwave_health() {
+    (cd "$ROOT" && "$PY" tools/microwave_health.py "$@")
+}
+
 # screen sessions of a running Genesis, live or simulated
 genesis_sessions() {
     screen -ls 2>/dev/null | grep -oE "[0-9]+\.(genesis-[a-z0-9_-]+|ioc-manager|mw_[a-z0-9_-]+|cooldown-sim)" \

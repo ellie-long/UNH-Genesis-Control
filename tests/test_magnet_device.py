@@ -21,11 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = ROOT / "configs" / "magnet_physical" / "ips120" / "settings.yaml"
 
 
-def healthy(cfg):
+def healthy(cfg, lhe=25.0):
     async def fetch(pvs):
         from magnet_ioc import interlocks
         now = time.time()
-        vals = {cfg.lhe_pv: 25.0, cfg.shells_pv: 3e-7, cfg.fringe_pv: 1.25e-3}
+        vals = {cfg.lhe_pv: lhe, cfg.shells_pv: 3e-7, cfg.fringe_pv: 1.25e-3}
         vals.update({pv: 4.2 for pv in cfg.magnet_temps.values()})
         vals.update({pv: now - 1 for pv in cfg.heartbeats.values()})
         return {pv: interlocks.Reading(v, now - 0.5) for pv, v in vals.items()}
@@ -62,7 +62,7 @@ def test_every_settings_record_is_a_pv(device):
     dev, _, recs = device()
     listed = set(yaml.safe_load(SETTINGS.read_text())["ips120"]["records"])
     assert listed <= set(dev.pvs), sorted(listed - set(dev.pvs))
-    for name in ("RAMP", "HOLD", "HEATER_ON_CMD", "HEATER_OFF_CMD", "MATCH", "OUTAGE"):
+    for name in ("RAMP", "TO_ZERO", "HOLD", "HEATER_ON_CMD", "HEATER_OFF_CMD", "MATCH", "OUTAGE"):
         assert name in dev.pvs
 
 
@@ -215,7 +215,7 @@ def test_an_out_of_range_field_is_refused_and_put_back(device):
     shown = recs["TARGET_FIELD"].value
     recs["TARGET_FIELD"].set(50.0)
     assert dev._target == 10.0 and recs["TARGET_FIELD"].value == shown
-    assert recs["STATE"].value.startswith("REFUSED: field outside 0-")
+    assert recs["STATE"].value.startswith("REFUSED: field outside -")
     recs["TARGET_FIELD"].set(2.0)
     assert dev._target == pytest.approx(19.4661, abs=1e-4) and recs["TARGET_CURRENT"].value == dev._target
     assert dev._echoes == {}
@@ -332,3 +332,148 @@ def test_the_ioc_charts_and_fits_the_fringe_field(device):
     assert recs["CAL_EQUATION"].value.startswith("B = ")
     dev._cal_clear(1)
     assert recs["CAL_N"].value == 0 and len(recs["CAL_FIELD"].value) == 0
+
+
+# ------------------------------------------------------------ 2026-12-14
+# Ells: it must always be possible to take the magnet to 0 A; 0 T or 0 MHz
+# means 0 A; the supply is bipolar; NMR frequencies are from |B| and an NMR
+# target keeps the present polarity; Expert bypasses the cryogenics permit.
+def _events(tmp_path):
+    return [json.loads(line) for f in (tmp_path / "events").glob("*.jsonl")
+            for line in f.read_text().splitlines()]
+
+
+async def _run_until_idle(dev):
+    await asyncio.sleep(0.02)                  # TO ZERO takes over in its own task
+    while dev.sequencer.busy:
+        await dev.do_reads()
+        await asyncio.sleep(0.02)
+    await dev.do_reads()
+
+
+def test_zero_field_or_nmr_means_zero_amps(device):
+    dev, _, recs = device()
+    _like_epics(recs, "TARGET_CURRENT", "TARGET_FIELD", "TARGET_NMR")
+    recs["TARGET_CURRENT"].set(40.0)
+    recs["TARGET_FIELD"].set(0.0)              # was refused: the offset made it -0.34 mA
+    assert dev._target == 0.0 and recs["TARGET_CURRENT"].value == 0.0
+    assert not recs["STATE"].value.startswith("REFUSED")
+    dev._set_material("d-butanol")             # the NMR box shows the frequency
+    recs["TARGET_CURRENT"].set(40.0)
+    assert recs["TARGET_NMR"].value > 0
+    recs["TARGET_NMR"].set(0.0)
+    assert dev._target == 0.0 and recs["TARGET_FIELD"].value == 0.0
+    recs["TARGET_FIELD"].set(0.001)            # a small field still uses the equation
+    assert dev._target == pytest.approx(round((0.001 - 0.00003497875) / 0.1027405, 4))
+    assert dev._echoes == {}
+
+
+def test_negative_field_targets(device):
+    dev, _, recs = device()
+    _like_epics(recs, "TARGET_CURRENT", "TARGET_FIELD", "TARGET_NMR")
+    recs["TARGET_FIELD"].set(-2.0)
+    assert dev._target == pytest.approx(round((-2.0 - 0.00003497875) / 0.1027405, 4))
+    recs["TARGET_FIELD"].set(-10.0)            # beyond -65 A: refused and put back
+    assert recs["TARGET_FIELD"].value == -2.0
+    assert recs["STATE"].value.startswith("REFUSED: field outside -6.678 to 6.678")
+
+
+def test_nmr_frequency_is_from_abs_b_and_a_target_keeps_the_polarity(device):
+    from magnet_ioc.device import GAMMA_D_MHZ_PER_T
+    dev, emu, recs = device()
+    _like_epics(recs, "TARGET_CURRENT", "TARGET_FIELD", "TARGET_NMR")
+    dev._set_material("d-butanol")
+    recs["TARGET_NMR"].set(30.0)               # a fresh start: positive
+    assert recs["TARGET_FIELD"].value > 0
+    emu.output = emu.magnet = -20.0            # driven at -20 A
+    asyncio.run(dev.do_reads())
+    assert recs["FIELD"].value < 0 and recs["NMR_D"].value > 0
+    assert recs["NMR_D"].value == pytest.approx(GAMMA_D_MHZ_PER_T * abs(recs["FIELD"].value))
+    recs["TARGET_NMR"].set(31.0)
+    assert recs["TARGET_FIELD"].value == pytest.approx(-31.0 / GAMMA_D_MHZ_PER_T, abs=1e-8)
+    assert dev._target < 0 and recs["TARGET_NMR"].value == 31.0
+    emu.output = emu.magnet = 0.0              # at 0 A it keeps the last polarity
+    asyncio.run(dev.do_reads())
+    recs["TARGET_NMR"].set(32.0)
+    assert recs["TARGET_FIELD"].value < 0
+    recs["TARGET_FIELD"].set(-1.0)             # the shown NMR is from |B|
+    assert recs["TARGET_NMR"].value == pytest.approx(GAMMA_D_MHZ_PER_T * 1.0, abs=1e-6)
+    recs["TARGET_NMR"].set(-5.0)               # a negative MHz is refused
+    assert recs["STATE"].value == "REFUSED: enter a positive MHz"
+    emu.output = emu.magnet = 20.0
+    asyncio.run(dev.do_reads())
+    recs["TARGET_NMR"].set(30.0)
+    assert recs["TARGET_FIELD"].value > 0
+
+
+def test_a_persistent_negative_magnet_sets_the_polarity(device):
+    dev, emu, recs = device()
+    emu.heater_on = emu.switch_open = False
+    emu.persistent_current = emu.magnet = -20.0
+    emu.output = -20.0
+    asyncio.run(dev.do_reads())
+    assert recs["MAGNET_CURRENT"].value == -20.0 and dev._polarity() == -1.0
+
+
+def test_to_zero_button_takes_the_magnet_to_zero_with_low_helium(device, tmp_path):
+    dev, emu, recs = device(write_enabled=True)
+    dev.permit._fetch = healthy(dev.permit_cfg, lhe=12.0)
+    emu.output = emu.magnet = 3.0
+    recs["TARGET_CURRENT"].set(3.0, process=False)
+    asyncio.run(asyncio.wait_for(_go_to_zero(dev), timeout=120))
+    assert recs["STATE"].value == "AT ZERO / HOLD", recs["LAST_EVENT"].value
+    assert abs(recs["CURRENT"].value) < 0.0005
+    assert recs["TARGET_CURRENT"].value == 0.0 and recs["TARGET_FIELD"].value == 0.0
+    assert recs["PERMIT"].value == 0                          # the permit still says so
+    messages = [r["message"] for r in _events(tmp_path)]
+    assert "TO ZERO" in messages
+
+
+async def _go_to_zero(dev):
+    await dev._cmd_to_zero(1)
+    await _run_until_idle(dev)
+
+
+def test_ramp_with_a_zero_target_runs_to_zero(device, tmp_path):
+    dev, emu, recs = device(write_enabled=True)
+    dev.permit._fetch = healthy(dev.permit_cfg, lhe=12.0)
+    emu.output = emu.magnet = 2.0
+
+    async def go():
+        recs["TARGET_CURRENT"].set(0.0, process=False)
+        await dev._cmd_ramp(1)
+        await _run_until_idle(dev)
+    asyncio.run(asyncio.wait_for(go(), timeout=120))
+    assert recs["STATE"].value == "AT ZERO / HOLD", recs["LAST_EVENT"].value
+    assert "RAMP to 0 A: TO ZERO" in [r["message"] for r in _events(tmp_path)]
+
+
+def test_expert_bypasses_every_cryo_interlock_and_is_recorded(device, tmp_path):
+    dev, emu, recs = device(write_enabled=True)
+    dev.permit._fetch = healthy(dev.permit_cfg, lhe=12.0)
+    assert recs["EXPERT"].value == 0                          # off at every start
+    assert asyncio.run(dev._check_permit())[0] is False
+    dev._set_expert(1)
+    ok, _ = asyncio.run(dev._check_permit())
+    assert ok and recs["PERMIT"].value == 1
+    assert recs["PERMIT_REASON"].value.startswith("EXPERT bypass: magnet LHe 12.0")
+
+    async def go():
+        recs["TARGET_CURRENT"].set(1.0, process=False)
+        await dev._cmd_ramp(1)
+        while dev.sequencer.busy:
+            await dev.do_reads()
+            await asyncio.sleep(0.02)
+    asyncio.run(asyncio.wait_for(go(), timeout=120))
+    assert recs["STATE"].value == "COMPLETE / HOLD", recs["LAST_EVENT"].value
+    rows = _events(tmp_path)
+    bypass = [r for r in rows if r["kind"] == "expert bypass"]
+    assert bypass and bypass[0]["message"].startswith("RAMP to 1.000 A: magnet LHe 12.0")
+
+
+def test_every_record_field_fits_epics():
+    # 2026-12-14: a 41-character DESC crashed the magnet IOC at start-up (the
+    # softioc stub does not check; EPICS allows 40 characters in DESC)
+    records = yaml.safe_load(SETTINGS.read_text(encoding="utf-8"))["ips120"]["records"]
+    long = {name: f["DESC"] for name, f in records.items() if len(str(f.get("DESC", ""))) > 40}
+    assert not long, long

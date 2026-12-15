@@ -2,7 +2,7 @@
 
 These are the steps that bring up the full live system by hand: cryo, the
 magnet supply, microwaves, NMR (PyNMR plus the online fitter), the trend
-history, the subsystem archivers in `archive_2` and Phoebus with the Panopticon. They were first
+history, the archiver and Phoebus with the Panopticon. They were first
 worked out on a laptop on 2026-10-23 and 2026-10-24.
 
 They assume the lab's DAQ computer layout: two folders side by side in the
@@ -92,7 +92,7 @@ mkdir -p logs
 
 ## 3. Start everything, in this order
 
-**1. Cryo stack** (18 read-only IOCs and the Pi bridges):
+**1. Cryo stack** (19 read-only IOCs, the Pi bridges, the cryo archiver):
 ```bash
 ./scripts/cryo_physical.sh start      # ends with "CRYO STACK READY"
 ```
@@ -110,20 +110,23 @@ screen -dmS genesis-magnet env EPICS_CAS_SERVER_PORT=5131 EPICS_PVAS_SERVER_PORT
 ```
 
 **4. Online NMR fitter** (CA 5100; receives PyNMR's sweeps on 8777; set
-`--material` to the target's, or change it later on the fitter screen):
+`--material` to the target's, or change it later on the fitter screen).
+`--constants-dir` saves every Update Constants and reloads the newest for
+the material at start; leave it off and the fitter starts on the preset:
 ```bash
 screen -dmS genesis-fitter env EPICS_CAS_SERVER_PORT=5100 EPICS_PVA_SERVER_PORT=5101 EPICS_CA_MAX_ARRAY_BYTES=262144 \
   EPICS_CA_AUTO_ADDR_LIST=NO EPICS_CA_ADDR_LIST=127.0.0.1:5071 PYTHONPATH=$HOME/UNH-Genesis-Control \
-  bash -c "python -u -m online_fitter.epics_run --material d-butanol --mode equilibrium >> logs/genesis-fitter-live.log 2>&1"
+  bash -c "python -u -m online_fitter.epics_run --material d-butanol --mode equilibrium --constants-dir $HOME/UNH-Genesis-Control-local_data/archive/events/ssrf/fitter_constants >> logs/genesis-fitter-live.log 2>&1"
 ```
 
-**5. Subsystem archivers** (read-only; default data root
-`/home/shared/cooldown_data`; automatically opens the archive GUI):
+**5. Archiver: Ben's `archive_2`** (read-only; Ells 2026-12-14: it supersedes
+the master archiver, which is no longer started). Cryo, microwave, magnet and
+ssRF CSVs every 60 s, and the ssRF burn waveforms, in one folder per subsystem
+in `~/UNH-Genesis-Control-local_data`, next to the repository:
 ```bash
-python archive_2/run.py all start
+python archive_2/run.py all start --no-gui && python archive_2/run.py all status
 ```
-Stop the recorders cleanly with `python archive_2/run.py all stop`.
-The cryo and microwave startup scripts no longer start their legacy PV loggers.
+Its viewer, when wanted: `archive_2/gui/open_archive.sh`.
 
 **6. PyNMR**, if it isn't already running. In a **new** WSL terminal, so no
 other environment is active under it:
@@ -154,11 +157,11 @@ USB was connected after both.
 ## 4. Check that it's all up
 
 ```bash
-screen -ls                                   # genesis-cryo-* (18), genesis-hist, -magnet, -fitter, -phoebus,
+screen -ls                                   # genesis-cryo-* (19), genesis-hist, -magnet, -fitter, -phoebus,
                                              # ioc-manager and mw_* (microwaves)
 ./scripts/cryo_physical.sh status
 ./scripts/microwave_physical.sh status
-python archive_2/run.py all status            # all four recorders UP
+python -m archive.master_service status      # written_events rising, dropped_events 0
 ```
 
 On the Panopticon:
@@ -177,7 +180,7 @@ which only a person should answer.
    ./scripts/microwave_physical.sh stop
    screen -S genesis-phoebus -X quit; screen -S genesis-fitter -X quit
    screen -S genesis-magnet -X quit;  screen -S genesis-hist -X quit
-   python archive_2/run.py all stop
+   python -m archive.master_service stop
    ./scripts/cryo_physical.sh stop
    ```
    - **If the cryo stop refuses with "Cold-board output is ON",** that's

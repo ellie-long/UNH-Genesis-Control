@@ -66,8 +66,22 @@ the session.
   tool. Trends come from the trend-history IOC (`UNH:GEN:HIST`), so they are
   full as soon as the screen opens; their x axes are minutes (or hours) back
   from now.
-* **Buttons** in the headers open the Cryo, Microwave, ssRF and NMR-fitter
-  screens; **Magnet** and **Fridge** open the magnet and fridge screens.
+* **Larger plots:** **Pressures** and **Flows** in the Fridge Space header,
+  **Level** and **Thermometry** in the Magnet Space header, and **Pressure**
+  in the Shells Space header open those plots full size in a new tab (`genesis_panopticon_*.bob`), with a legend
+  and each trace's reading now. To pop one out, drag its tab out of the
+  Phoebus window (for example onto another monitor); the same toolbar zooms
+  it.
+* **Boil-off heat** (Flows view only): the total Roots flow (L + R, not the
+  separator) x 59.5 mW/slm, as a number and against time. **Set baseline =
+  now** just before turning a heat source on (microwaves, a burn); **Change
+  since baseline** is then the heat it adds, after the flow settles
+  (~15 s). The baseline is a number in the trend-history IOC, and is
+  forgotten when that IOC restarts.
+* **Buttons** in the top header open the Cryo, Microwave, ssRF, NMR-fitter
+  and Magnet screens. **Magnet** on the Superconducting Magnet card opens the
+  magnet controller, and **Fridge** on the Fridge Space card the fridge
+  screen.
 * **Grey "not in Genesis yet" boxes** are LabVIEW-era readouts that Genesis
   does not have an instrument IOC for yet (Pirani, lab thermocouples, magnet
   power supply, EPR, SIG, slow sweep). The LHe levels, flowmeters and

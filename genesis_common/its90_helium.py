@@ -319,6 +319,87 @@ def phase_of(torr):
     return "above scale"
 
 
+def vapor_readings(channel, pressure, status="OK", unit="Torr"):
+    """The three vapour PVs for one gauge reading: _VapT, _VapPhase, _VapStatus.
+
+    Shared by every gauge that publishes a vapour-pressure temperature
+    (Manometer-Lo and Manometer-Hi).  The ITS-90 equations are defined for
+    pascals and the gauges report Torr, so the unit is explicit and handled
+    here, in one place: a factor of 133 would not raise anything, it would
+    just publish a believable wrong temperature.  A bad gauge LINE already
+    says why on _Status; _VapStatus repeats that rather than send somebody
+    looking for a conversion problem.
+    """
+    if str(unit).lower() in ("pa", "pascal"):
+        kelvin, why = pascals_to_kelvin(pressure)
+        torr = pressure / TORR_TO_PA if pressure == pressure else pressure
+    else:
+        kelvin, why = torr_to_kelvin(pressure)
+        torr = pressure
+    return {channel + "_VapT": kelvin,
+            channel + "_VapPhase": phase_of(torr)[:39],
+            channel + "_VapStatus": (status if status != "OK" else (why or "OK"))[:39]}
+
+
+def configure_bands(name, device_name="", cwd=None):
+    """Load the band file `name` (settings.yaml `vapor_bands:`) for this IOC.
+
+    Falls back to the built-in ITS-90 bands, with a warning, when there is no
+    file.  A relative name is taken from the working directory (the
+    repository, where master_ioc.py runs).
+    """
+    import os
+    name = name or DEFAULT_BAND_FILE
+    path = name if os.path.isabs(name) else os.path.join(cwd or os.getcwd(), name)
+    try:
+        bands = load_bands(path)
+    except OSError as e:
+        log.warning("%s: no vapour-pressure band file (%s); using the two "
+                    "built-in ITS-90 bands", device_name, e)
+        return None
+    use_bands(bands)
+    for band in bands:
+        log.info("%s: vapour-pressure band %-12s %9.4g .. %9.4g Torr",
+                 device_name, band["name"],
+                 band["p_min"] / TORR_TO_PA, band["p_max"] / TORR_TO_PA)
+    return bands
+
+
+#: Where the old DAQ switched gauges (Ells, 2026-10-16; the LabVIEW record
+#: confirms it): Manometer-Hi above 5 Torr, Manometer-Lo below.  It keeps clear
+#: of both gauges' edges - Manometer-Lo saturates at 10 Torr full scale, and
+#: Manometer-Hi (MKS 902B) is coarse at its low end.
+SWITCH_TORR = 5.0
+
+
+def choose_vapor(hi_torr, hi_kelvin, lo_kelvin, switch_torr=SWITCH_TORR):
+    """-> (kelvin, "Hi" | "Lo" | "") : the vapour-pressure temperature to show.
+
+    Ells (2026-12-08): when Manometer-Lo is out of range (it reads NaN above
+    10 Torr), take the temperature from Manometer-Hi rather than show none.
+    The gauge is picked by Manometer-Hi's pressure, as the old DAQ did; if the
+    picked gauge has no temperature, the other one is used; if neither has,
+    NaN.  The Panopticon's scripts (tools/make_panopticon.py) apply this same
+    rule, and tests/test_vapor_pressure_choice.py holds them to it.
+    """
+    def ok(value):
+        try:
+            return math.isfinite(float(value))
+        except (TypeError, ValueError):
+            return False
+
+    try:
+        above = ok(hi_torr) and float(hi_torr) > switch_torr
+    except (TypeError, ValueError):
+        above = False
+    order = (("Hi", hi_kelvin), ("Lo", lo_kelvin)) if above else \
+            (("Lo", lo_kelvin), ("Hi", hi_kelvin))
+    for source, kelvin in order:
+        if ok(kelvin):
+            return float(kelvin), source
+    return float("nan"), ""
+
+
 def kelvin_to_torr(kelvin, tolerance=1e-9):
     """The inverse, by bisection - for test fixtures and for setting limits.
 

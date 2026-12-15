@@ -20,6 +20,15 @@ PVs per channel (channel 'Cell' -> UNH:Cell_PI, ...):
     _PI      Torr   pressure
     _Status  text   OK, or the NAK code / parse problem the gauge gave back
     _IDN     text   device type + serial, read once at start-up
+    _VapT      K    He-4 vapour-pressure temperature   (vapor_pressure: true)
+    _VapPhase  text He-II superfluid / He-I normal / below or above scale
+    _VapStatus text OK, or why there is no temperature for this pressure
+
+Vapour-pressure temperature (Ells, 2026-12-08): Manometer-Lo saturates at
+10 Torr, so above that only this gauge can give the fridge's temperature.
+The conversion is the same ITS-90 code Manometer-Lo uses
+(genesis_common/its90_helium.py); which gauge the screens show is
+its90_helium.choose_vapor (Manometer-Hi above 5 Torr, as the old DAQ did).
 
 settings.yaml
     mks902b:
@@ -31,6 +40,8 @@ settings.yaml
       address: 253             # 902B device address (factory default)
       query: 'PR4'
       channels: [Cell]
+      vapor_pressure: true     # also publish _VapT / _VapPhase / _VapStatus
+      vapor_bands: 'calibration/vapor_pressure_he4.csv'
 """
 
 import logging
@@ -38,6 +49,7 @@ import re
 
 from softioc import builder
 
+from genesis_common import its90_helium
 from genesis_common.serial_tcp_base import SerialTcpConnection, SerialTcpDevice
 
 log = logging.getLogger(__name__)
@@ -55,6 +67,14 @@ class Device(SerialTcpDevice):
             self.pvs[ch + "_PI"] = builder.aIn(ch + "_PI", EGU="Torr", PREC=4, **self.analog)
             self.pvs[ch + "_Status"] = builder.stringIn(ch + "_Status")
             self.pvs[ch + "_IDN"] = builder.stringIn(ch + "_IDN")
+            if self._wants_vapor():
+                self.pvs[ch + "_VapT"] = builder.aIn(ch + "_VapT", EGU="K", PREC=4,
+                                                     **self.analog)
+                self.pvs[ch + "_VapPhase"] = builder.stringIn(ch + "_VapPhase")
+                self.pvs[ch + "_VapStatus"] = builder.stringIn(ch + "_VapStatus")
+
+    def _wants_vapor(self):
+        return bool(self.settings.get("vapor_pressure", False))
 
     connection_class = None                     # set below
 
@@ -67,6 +87,10 @@ class Device(SerialTcpDevice):
     def read_outs(self):
         """Identity once at start-up; a gauge that cannot say what it is usually
         means the gateway is passing bytes for a different serial port."""
+        if self._wants_vapor():
+            its90_helium.configure_bands(
+                self.settings.get("vapor_bands", its90_helium.DEFAULT_BAND_FILE),
+                self.device_name)
         if self.t is None:
             return
         for ch in self._skip_none_channels():
@@ -78,8 +102,11 @@ class Device(SerialTcpDevice):
 
     def read_all(self, channel, index):
         pressure, status = self.t.read_pressure()
-        return {channel + "_PI": pressure,
-                channel + "_Status": status[:39]}
+        out = {channel + "_PI": pressure,
+               channel + "_Status": status[:39]}
+        if self._wants_vapor():
+            out.update(its90_helium.vapor_readings(channel, pressure, status, "Torr"))
+        return out
 
 
 class DeviceConnection(SerialTcpConnection):

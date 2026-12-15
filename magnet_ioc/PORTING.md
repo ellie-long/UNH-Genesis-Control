@@ -86,6 +86,28 @@ moves the magnet asks for confirmation; HOLD does not.  The Panopticon's
 Superconducting Magnet card shows `MAGNET_CURRENT`, `FIELD`, `NMR_D` and
 `HEATER`, and links to this screen.
 
+## 2026-12-14: always able to go to zero; bipolar; Expert
+
+On the DAQ a ramp down stopped when the magnet LHe fell below 20 in (then
+16 in in Expert mode), and 0 T was refused (the field equation's offset made
+it -0.34 mA).  Ells's rules, now in `ips120_sequences.py` and `device.py`:
+
+- A move toward 0 A (TO ZERO, a ramp down, the first leg of a ramp through
+  zero) never needs the cryogenics permit.  A fault already in the status word
+  is answered with HOLD, and an R24 or measured-inductance mismatch is logged,
+  not a stop.  A quench appearing on the way, the 3 A/min cap and the
+  read-backs still stop it.
+- TO_ZERO (a button between RAMP and HOLD, no pop-up) stops whatever is
+  running (not the outage procedure), matches and opens the switch itself from
+  persistent, and ramps to 0 A.  0 T, 0 MHz or 0 A as the target means TO ZERO.
+- The supply is bipolar (manual 7.4: signed currents).  Targets may be
+  negative down to `min_current`, and within R21 / R22.  A ramp through zero
+  stops at 0 A and goes on only if the permit allows the leg away from zero.
+- NMR frequencies are from |B|; an NMR target keeps the present polarity.
+- EXPERT bypasses the whole cryogenics permit (it used to lower the LHe floor
+  to 16 in).  Every operation started in Expert is logged with what the permit
+  would have said.
+
 ## Porting a new student version
 
 1. Extract it next to the old one in `magnet_student/` (keep both; never edit them).

@@ -5,10 +5,10 @@
 #   update.sh
 #
 # start.sh edits two settings files in this copy every session (the LS455
-# tesla_scale, and magnet writes if you say YES).  Git will not update files
-# with local changes, so those two are saved to a patch in your home folder
-# and put back first; start.sh re-applies them (and asks about magnet writes
-# again).  Any other local change stops the update, untouched.
+# tesla_scale, and magnet writes, on unless --magnet-read-only).  Git will not
+# update files with local changes, so those two are saved to a patch in your
+# home folder and put back first; start.sh re-applies them.  Any other local
+# change stops the update, untouched.
 #
 # Refuses while Genesis (live or simulated) is running here: stop it first.
 # PyNMR may stay running: this changes only Genesis.

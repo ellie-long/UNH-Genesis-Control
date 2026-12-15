@@ -422,6 +422,8 @@
     <items>
       <item>UNH:GEN:CRYO:ALARM:Alarm_Count</item>
       <item>UNH:GEN:CRYO:CELL:Cell_PI</item>
+      <item>UNH:GEN:CRYO:CELL:Cell_VapPhase</item>
+      <item>UNH:GEN:CRYO:CELL:Cell_VapT</item>
       <item>UNH:GEN:CRYO:COLDBOARD:Coldboard_VI</item>
       <item>UNH:GEN:CRYO:FIELD:Fringe_Field</item>
       <item>UNH:GEN:CRYO:FIELD:Fringe_FieldT</item>
@@ -918,15 +920,16 @@
     <items_from_pv>false</items_from_pv>
     <editable>true</editable>
     <items>
-      <item>UNH:GEN:MAG:MAGNET_CURRENT</item>
+      <item>UNH:GEN:MAG:CURRENT</item>
       <item>UNH:GEN:MAG:CURRENT_MEAS</item>
       <item>UNH:GEN:MAG:PERSISTENT_CURRENT</item>
+      <item>UNH:GEN:MAG:MAGNET_CURRENT</item>
       <item>UNH:GEN:MAG:FIELD</item>
-      <item>UNH:GEN:MAG:FIELD_SOURCE</item>
-      <item>UNH:GEN:MAG:HEATER_ON</item>
       <item>UNH:GEN:MAG:VOLTAGE</item>
+      <item>UNH:GEN:MAG:HEATER_ON</item>
+      <item>UNH:GEN:MAG:INDUCTANCE_MEAS</item>
       <item>UNH:GEN:MAG:INDUCTANCE</item>
-      <item>UNH:GEN:MAG:LEAD_RES</item>
+      <item>UNH:GEN:MAG:TARGET_CURRENT</item>
     </items>
   </widget>
   <widget type="label" version="2.0.0">

@@ -71,6 +71,13 @@ class CryoGuiContract(unittest.TestCase):
                 ):
                     pv = pv[5:]
 
+                # the Fridge trend reads the trend history of the fridge
+                # thermometers (tools/cryo_history_trends.py)
+                if path.name == "genesis_cryo_fridge.bob" and pv.startswith(
+                    "UNH:GEN:HIST:FRIDGE:"
+                ):
+                    continue
+
                 self.assertTrue(
                     pv.startswith(
                         "UNH:GEN:CRYO:"

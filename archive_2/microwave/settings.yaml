@@ -1,9 +1,13 @@
 # Paths inside this package are relative to this settings file.
 subsystem: microwave
-save_interval_s: 1.0
+# Ells (2026-12-14): 60 s, as Ben recommended (question 106); the viewer
+# can change it live, and the master archiver records every change anyway
+save_interval_s: 60.0
 control_prefix: UNH:GEN:MW:ARCH
 server_port: 5141
-data_root: /home/shared/cooldown_data
+# the Genesis data folder ($GENESIS_DATA_ROOT, else <checkout>-local_data;
+# Elena Long, 2026-12-08); --data-root overrides it
+data_root: genesis
 pv_file: pvs.yaml
 epics_ca_addr_list: 127.0.0.1:5066 127.0.0.1:5069 127.0.0.1:5085 127.0.0.1:5087 127.0.0.1:5095
 #Had to use these addresses below to test saving data from simulator

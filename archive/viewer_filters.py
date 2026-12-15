@@ -134,6 +134,7 @@ CRYO_PRESETS = {
 
     "Cryo - Helium vapor-pressure temperature": (
         "UNH_GEN_CRYO_VAC_LOW_Mano_VapT",
+        "UNH_GEN_CRYO_CELL_Cell_VapT",
     ),
 
 

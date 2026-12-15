@@ -43,6 +43,8 @@ OUTPUT_PATHS = {
     "event_log_dir": "archive/events/ssrf",
     "session_data_root": "archive/sessions",
     "magnet_event_dir": "archive/events/magnet",
+    # the trend history's restart cache (never the lab's)
+    "restart_cache_dir": "state/trend_history_cache",
 }
 
 #: input-path key -> the run's generated file it must read instead (the trend

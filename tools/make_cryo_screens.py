@@ -2910,6 +2910,18 @@ if not _lhe_existing:
 
 print("[PASS] LHe navigation preserved")
 
+# The Fridge screen's trend: the trend-history arrays, not a Data Browser
+# (which starts empty on every open). See tools/cryo_history_trends.py.
+import importlib.util
+
+_trends_spec = importlib.util.spec_from_file_location(
+    "cryo_history_trends", ROOT / "tools" / "cryo_history_trends.py"
+)
+_trends = importlib.util.module_from_spec(_trends_spec)
+_trends_spec.loader.exec_module(_trends)
+_trends.apply(GUI / "genesis_cryo_fridge.bob")
+print("[PASS] Fridge trend from the trend history")
+
 print(
     "[DONE] Genesis Cryo GUI suite generated"
 )

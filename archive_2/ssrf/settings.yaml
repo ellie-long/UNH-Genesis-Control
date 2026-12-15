@@ -1,9 +1,13 @@
 # Paths inside this package are relative to this settings file.
 subsystem: ssrf
-save_interval_s: 1.0
+# Ells (2026-12-14): 60 s, as Ben recommended (question 106); the viewer
+# can change it live, and the master archiver records every change anyway
+save_interval_s: 60.0
 control_prefix: UNH:GEN:SSRF:ARCH
 server_port: 5143
-data_root: /home/shared/cooldown_data
+# the Genesis data folder ($GENESIS_DATA_ROOT, else <checkout>-local_data;
+# Elena Long, 2026-12-08); --data-root overrides it
+data_root: genesis
 pv_file: pvs.yaml
 epics_ca_addr_list: 127.0.0.1:5068 127.0.0.1:5071 127.0.0.1:5072 127.0.0.1:5073 127.0.0.1:5074
   127.0.0.1:5100 127.0.0.1:5090 192.168.1.24:5064

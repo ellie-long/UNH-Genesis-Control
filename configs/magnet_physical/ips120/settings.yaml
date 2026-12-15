@@ -35,6 +35,10 @@ ips120:
 
   # ---- limits and rates (AMI specification; Ells 2026-10-22) -------------
   max_current: 65.0                 # A; AMI rated 67.9 A for 70 kG
+  # Elena Long (2026-12-14): the IPS120-10 is bipolar (manual 7.4, signed
+  # currents); Ells: allow negative current (the field reversed).  The supply's
+  # R21 / R22 safe-current monitor limits are checked too (open question).
+  min_current: -65.0
   # (upper current of the band, A; rate, A/min).  The student's V4: one fixed
   # 3 A/min for every ramp, no 20 A / 40 A segments.  V3 (and the records
   # since 2021-09, question 90) used [[20, 3], [40, 2], [65, 1]].
@@ -75,8 +79,9 @@ ips120:
   # ---- the cryogenics precondition (magnet_ioc/interlocks.py) -------------
   permit:
     lhe_pv: UNH:GEN:CRYO:MAG:LHE:Magnet_LI
-    lhe_min_in: 20.0                 # Ells: 20 in for most users
-    lhe_min_expert_in: 16.0          # Expert: down to AMI's minimum
+    # Ells (2026-12-14): the floor applies to moves away from 0 A only (a move
+    # toward zero never needs the permit); Expert bypasses the whole permit
+    lhe_min_in: 20.0
     heartbeats:                      # question 91: which IOCs
       lhe_magnet: UNH:GEN:CRYO:MAG:LHE:MAN:lhe_magnet_time
       ls224_magnet: UNH:GEN:CRYO:MAG:MAN:ls224_magnet_time
@@ -141,7 +146,7 @@ ips120:
     HELIUM_LOW_WARNING: {DESC: Magnet LHe below the floor}
     FRINGE_FIELD_T: {DESC: Fringe field (LS455), EGU: T}
     FRINGE_FIELD_G: {DESC: Fringe field (LS455), EGU: G}
-    PERMIT: {DESC: Cryogenics permit for magnet moves}
+    PERMIT: {DESC: Cryo permit for moves away from 0 A}
     PERMIT_REASON: {DESC: Why the permit is blocked}
     VERSION: {DESC: Supply version string}
     TARGET_CURRENT: {DESC: Requested target current, EGU: A}
@@ -153,7 +158,8 @@ ips120:
     CAL_OFFSET: {DESC: B_magnet at zero fringe (fit), EGU: T}
     CAL_RMS: {DESC: Fringe fit rms residual, EGU: T}
     CAL_EQUATION: {DESC: B_magnet from B_fringe (fit)}
-    EXPERT: {DESC: Expert mode (LHe floor 16 in)}
+    EXPERT: {DESC: Expert mode (cryo interlocks bypassed)}
+    TO_ZERO: {DESC: Ramp the magnet to 0 A (always allowed)}
     RESOLUTION: {DESC: Supply current step in use}
     COMM: {DESC: Supply communication}
     ERROR: {DESC: Active communication fault}

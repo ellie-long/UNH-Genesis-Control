@@ -1,6 +1,8 @@
 pvs:
 - UNH:GEN:CRYO:ALARM:Alarm_Count
 - UNH:GEN:CRYO:CELL:Cell_PI
+- UNH:GEN:CRYO:CELL:Cell_VapPhase
+- UNH:GEN:CRYO:CELL:Cell_VapT
 - UNH:GEN:CRYO:COLDBOARD:Coldboard_VI
 - UNH:GEN:CRYO:FIELD:Fringe_Field
 - UNH:GEN:CRYO:FIELD:Fringe_FieldT

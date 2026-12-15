@@ -193,6 +193,14 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       (74-5b-c5-25-08-7d). If the UCA socket trouble returns, check for
       another device answering for 192.168.1.19 (an address conflict or
       proxy ARP).
+      **2026-12-10 recurrence (DAQ desktop, during a cool-down):** after a
+      "big network error" the UCA IOC lost the supply (`ERROR`: `*IDN?:
+      [Errno 104] Connection reset by peer`). TCP 5025 accepts (`nc -zv`), but
+      the IOC's *IDN? is reset, through an IOC restart. The Lab Brick, robot,
+      supervisor and microwave archiver IOCs had exited, and `stop.sh` kept
+      the manager and UCA IOC (safety verification could not read the UCA).
+      Same symptom as 2026-10-23, so a VXI-11 fallback in the driver looks
+      worth having.
 - [ ] 99. **NMR supply (Siglent SPD3303X-E):** not in Genesis. It answers at
       192.168.1.17 (VXI-11 *IDN?); its sticker says 192.168.1.5, which
       answers pings but has no instrument ports (not a Siglent MAC). Which
@@ -307,7 +315,10 @@ named in each item. Numbers are stable: answered items move to *Settled*.
 
 **Live-system fixes (Genesis itself; listed in COOLDOWN_SIM_PROGRESS.md)**
 - [ ] 16. Over-flood alarm: F1_TI LOW/LOLO values (about 5 K / 4.5 K?), and
-      take F1 out of the cold-board interlock rule.
+      take F1 out of the cold-board interlock rule. (2026-11-24 alarm
+      review: the rule trips in every state, warm or cold. F1 reads about
+      195 K at the top of the insert with the fridge at 1 K, so Safe_Fault
+      and Safe_State stay MAJOR.)
 - [ ] 17. Cold-board interlock: what, if anything, should it protect now that
       the supply is varactor bias (the 120 W heater-style rule)?
 - [ ] 27. UCA cable check (live fix): the AMC's UCA input defaults to FULL
@@ -323,6 +334,173 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       magnet)? Should the alarm be a warning (MINOR) or MAJOR at those limits?
 - [ ] 18. When to schedule the live fixes (findings 1-8 plus the vacuum and
       F1 interlock rules).
+- [ ] 100. **Microwave false alarms (alarm review, 2026-11-24).** The base
+      device gives every analogue PV MAJOR/MINOR severities, and the microwave
+      IOCs (`spd1305x`, `vaunix_lms`, `pcl602`) set no limits, so all limits
+      are 0 and every one of their 30 analogue records is in HIHI MAJOR
+      whenever it holds a value (lab and sim). 15 readings alarm from start:
+      `MW:PS` VMEAS, IMEAS, PMEAS, VSET_RBV, ISET_RBV, OVP_RBV, OCP_RBV;
+      `MW:SRC` MW_FI, MW_OutFI, MW_PWRI, MW_SweepStartI/EndI/StepI;
+      `MW:ROBOT` X_CM, Y_CM. The rest alarm once written or served: commands
+      VSET_CMD, ISET_CMD, OVP_CMD, OCP_CMD, MW_FC, MW_PWRC, MW_Sweep*C, and
+      robot X/Y_LOW_CM, X/Y_HIGH_CM, X/Y_MI. (a) Approach: give these IOCs
+      open limits by default, as `scpi_base`/`visa_base` already do, with
+      any real limits in the IOC's `settings.yaml` `records:`? (b) For each
+      PV: no alarm, or which limits?
+- [ ] 101. **Limits that alarm in normal operation (alarm review).**
+      `VAC:Pump_PI` (TPG gauge 1, the Roots pressure) has HIHI 0.1 Torr, so
+      it is MAJOR all through a normal cold run (0.24-0.40 Torr in the
+      2026-06 replay; the handbook's typical is 0.26-0.43 Torr), and at
+      760 Torr when warm. `MAG:M1_TI` (on the highest magnet baffle) has the
+      coil limits HIHI 8 K / HIGH 6 K, and reads 40-55 K at full field.
+      M2-M5_TI are MAJOR whenever the magnet is warm. What limits should
+      Pump_PI and M1_TI have, and should the Warm/Cooldown pages in
+      `states_unh.yaml` relax the magnet's?
+- [ ] 102. **Undefined (UDF, INVALID) PVs at start (alarm review).**
+      `CRYO:STATE:auto`, the supervisor's buttons (ExpertLock/Unlock,
+      MagicPlus/Minus, SweepStart/Stop/Cancel) and `MW:ROBOT:ESTOP` have no
+      initial value, so they show INVALID until first pressed. Give them one?
+      (`STATE:status/material`, `dopant` and `MW:SUP:Dopant` stay undefined
+      until chosen on purpose, b92983b.)
+- [ ] 103. **Instruments that are sometimes absent (alarm review).** The
+      pumping cart's IONIVAC (`ION:PUMP`) shows COMM MAJOR and Ion_PI = 0.0
+      in LOLO MAJOR whenever the cart isn't connected (known issue
+      never-connected-reads-zero); the left flowmeter likewise when absent.
+      Should an absent cart, or flowmeter, alarm at all, and if so as what?
+
+**blimric's archive_2 (PR #1 on origin, tested 2026-12-01 in worktree
+`UNH-Genesis-Control-pr1-archive2`, branch `pr1-archive2`)**
+- [x] 104. **SPD1305X protection limits (sign-off before merge).** The PR's
+      commit 79460f4 raised `DEFAULT_OVP` 5.1 V -> 7.00 V and `DEFAULT_OCP`
+      0.11 A -> 0.200 A in `microwave_ioc/spd1305x/controller.py` ("Fix
+      spd1305x over voltage protection shutdown issue"). These are also the
+      maximum protection PV values. Ells (2026-12-01): OCP 0.200 A
+      accepted; aim for OVP 5.5 V, never above 6 V. His update set OVP to
+      6.0 V. **Settled 2026-12-04: Ells agreed 5.5 V with Ben directly.
+      OVP 5.5 V / OCP 0.2 A, set in 627e6a3 (controller, tests,
+      microwave_physical.sh, start.sh, STARTUP_INSTRUCTIONS, the SPD1305X
+      screen, SAFETY_AND_RECOVERY); PR #1 merged into elong the same day.**
+- [x] 105. **Where archive_2 saves on the DAQ.** Its default is
+      `/home/shared/cooldown_data` (README says `cooldown-data`). Genesis keeps
+      recordings under `$GENESIS_DATA_ROOT` or `<checkout>-local_data/`
+      (Utsav's design, kept 2026-10-19). archive_2 honours
+      `GENESIS_DATA_ROOT`, so: should its default follow Genesis instead?
+      **Settled 2026-12-08 (Ells): yes, the Genesis data folder.** Each
+      `settings.yaml` has `data_root: genesis`, resolved by
+      `archive/data_paths.py`; one folder per subsystem there.
+- [ ] 106. **archive_2 file layout and rate.** Each start writes one CSV per
+      subsystem that is never split (no daily files), and every history Load
+      re-reads all of that subsystem's CSVs, so loads slow down as data
+      grows (~93 MB/day at 1 s). The shipped `save_interval_s` is 1 s,
+      while blimric recommends 60 s. Daily files, and which default rate?
+      **Rate settled (Ells, 2026-12-14): 60 s** in all four settings files;
+      start.sh now runs archive_2 headless alongside the master archiver, and
+      stop.sh stops it. Daily files still open.
+
+**UCA supply (SPD1305X) fails toward full power (raised 2026-12-04)**
+- [ ] 107. **Every protective action turns the UCA output off, and off is
+      0 V, which means NO attenuation (full microwave power).** Unconnected UCA
+      inputs also default to full power. Ells wants a knob spun upward to stop
+      at 5 V, not shut off. What turns the output off today:
+      - the supply's own OVP/OCP trips (5.5 V / 0.2 A);
+      - Genesis polling: a voltage setpoint above 5.0 V turns it off
+        (`controller.py` `read_all`, `_validate_setpoints`);
+      - `initialize_safe` sets 0 V with output off (only runs when
+        `initialize_on_connect` is true; it's false in the lab settings);
+      - loss of AC power, a supply fault, a pulled cable.
+
+      The SPD1305X has no setpoint limit or clamp; OVP only trips. Options:
+      (a) `*LOCK` over SCPI at start, so the knob is disabled. Test on the
+      hardware whether remote writes still work while it's locked.
+      (b) Genesis corrects instead of shutting off: setpoint > 5 V →
+      write VSET 5.0, leave output on. That takes up to ~1 s, and in that
+      second the voltage goes wherever the knob sends it.
+      (c) A hardware clamp on the UCA line (e.g. a zener a bit above 5 V,
+      with the supply's current limit doing the rest).
+      Also needed: the UCA input's maximum safe voltage. VDI's guide gives
+      only 0 V (full) to 5 V (off), with no damage limit, so ask VDI. That
+      number decides how high OVP can safely be. Was this off = full power
+      behaviour also what blimric's OVP shutdowns were doing?
+
+      **Done 2026-12-04 (Ells):** OVP back to 7.0 V (d7def53), and option (b)
+      (1fa5e03): polling sets VSET back to 5.0 V (ISET to its limit, stops a
+      running timer), never switches the output off, and shows each correction in
+      `ERROR`. **Still open:** VDI's UCA damage limit (then revisit OVP);
+      test `*LOCK` on the hardware (option a); hardware clamp (option c);
+      `initialize_safe` still sets 0 V / output off (off in the lab
+      settings); an OVP trip still turns the output off, and Genesis doesn't
+      alarm on it.
+
+**Panopticon magnet thermometers (raised 2026-12-08)**
+- [ ] 108. **Where is M1?** The Panopticon puts M1 on top of the highest
+      neck baffle. The July 2020 magnet thermometer drawing (private,
+      `ref_technotes/magnet_ccs_July20202.pdf`, page 1) seems to show M1 as
+      a vertical sensor on a threaded rod, between two of the lower neck
+      baffles. Page 3's photo shows a sensor mounted that way, but it doesn't
+      say which one it is. If that's M1, which two baffles is it between?
+      (M4 was moved 2026-12-08: it's on the coil's yellow wrap, about a fifth
+      of the way down, not on the blue rim. M2, M3 and M5 look right against
+      that drawing.)
+
+**Cryo stop on the DAQ (raised 2026-12-08)**
+- [x] 109. **Should cryo stop refuse while the varactor bias is on?** Utsav's
+      `cryo_physical.sh stop` keeps every cryo IOC running if
+      `COLDBOARD:Coldboard_Mode` reads ON (or can't be read). That supply is
+      the cold board's varactor bias (0-19 V, sets the NMR Q-curve tune), and
+      Genesis can't switch it (`write_enabled: false`), so in normal running
+      stop refuses every time unless someone turns the bias off at the front
+      panel, which detunes the Q-curve. Options: keep the rule, warn and
+      continue, or skip it. Related: question 17; the check also reads a
+      stale ON after lost contact; and `stop.sh` suggests
+      `--cryo-readonly-kill` while Utsav's runbook says never to override.
+      Nothing found says the cold board was ever a heater (shift handbook:
+      it's the deuteron NMR tuned circuit, varactor or sapphire-capacitor
+      version; diode bias under 20 V, typically 2-15 V). The heater rules
+      (120 W trip, F1 PID, the missing `pid_coldboard`) all arrived with the
+      first cryo commit, 6ca0847. Also: the IOC allows setpoints to 30 V
+      (`voltage_limit`, `DRVH`); cap below 20 V if writes are ever enabled.
+      **Decided (Ells, 2026-12-08): no.** The check is report only: stop logs
+      `Coldboard_Mode` and carries on whatever it reads
+      (`tests/test_cryo_stop_coldboard.py`). The runbook, GENESIS_COMMANDS,
+      the start_cooldown README and the quick-start guide say so;
+      `--cryo-readonly-kill` stays as a fallback for other failures. Still
+      open: question 17 (the heater-style interlock rule) and the 30 V cap.
+
+**PyNMR signal orientation (raised 2026-12-09)**
+- [ ] 110. **Which way does the JLab PyNMR line come out?** The fitter now
+      reads a line either way up (`scale` may be negative; Update Constants
+      fits its sign and also tries negative P). On the LabVIEW record
+      (2026-06-17), a positive P gives a positive-going line with the taller
+      horn ABOVE the Larmor frequency (0.75 vs 0.43 at P = +47%). The PyNMR
+      screenshot of 2026-12-09 (Larmor 31.75 MHz) is also positive-going with
+      the taller horn above (≈0.011 vs 0.008): that is the LabVIEW pattern
+      for a positive P, about +25-30%. If the PyNMR's voltages are ×−1
+      compared with LabVIEW, the target was at a negative P then. Was it? If
+      it was positive, the PyNMR's frequency axis may be the one that's
+      reversed. That would flip the sign of P that the fitter reports, and a
+      ×−1 can't fix it. Either way, how does the old DAQ's sign of P line up
+      with Magic + / Magic −?
+- [ ] 111. **Negative magnet current: the limits.** Genesis now allows
+      negative current (the field reversed; Ells 2026-12-14), down to
+      `min_current: -65.0` A, mirroring the +65 A limit. It also refuses a
+      target outside the supply's own safe-current monitor limits, R21 / R22
+      (manual Sup 03 / 04; they raise the X "outside current limit" flag
+      without limiting the set point). What do R21 / R22 read on the DAQ's
+      supply (the Magnet tab shows them as "Safe limit, negative / positive")?
+      If R21 is 0, every negative target will be refused until it is set.
+      Is −65 A the right negative limit?
+- [ ] 112. **Magic ± with the field reversed.** Magic ± frequencies now use
+      |B|, as the Larmor frequency does, so they never go negative. With the
+      field reversed, which sign of polarization does Magic + give, and should
+      the screens label it?
+- [ ] 113. **What `archive_2` does not record (Ells to check later).** Since
+      2026-12-14 only Ben's `archive_2` runs (start.sh); it records 107 of
+      the master archiver's 460 PVs, every 60 s, values only. Not recorded:
+      polarization (all of `SSRF:FIT`), the magnet's quench / state / permit /
+      sweep rate, the UCA output state and set point, the supervisor's RF
+      state and Magic +/-, the robot, most ssRF status, and every reading's
+      validity. Full list and checkboxes: `docs/ARCHIVE_2_COVERAGE_GAPS.md`.
+      Which should be added to `archive_2/<subsystem>/pvs.yaml`?
 
 **Sim decisions**
 - [ ] 31. Review the logbook UCA timeline's 18 ambiguous entries. They are

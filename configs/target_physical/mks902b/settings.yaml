@@ -18,6 +18,10 @@ mks902b:
   delay: 2
   address: 253
   query: PR4
+  # Manometer-Hi's own He-4 vapour-pressure temperature (Ells, 2026-12-08):
+  # above Manometer-Lo's 10 Torr range it is the only one there is.
+  vapor_pressure: true
+  vapor_bands: calibration/vapor_pressure_he4.csv
   channels:
   - Cell
   records:
@@ -33,4 +37,12 @@ mks902b:
       DESC: MKS 902B reply status
     Cell_IDN:
       DESC: MKS 902B device type and serial
+    Cell_VapT:
+      DESC: He-4 vapor pressure temperature (Hi)
+      EGU: K
+      PREC: 4
+    Cell_VapPhase:
+      DESC: He-II / He-I, from the lambda point
+    Cell_VapStatus:
+      DESC: Vapor pressure conversion status
   write_enabled: false

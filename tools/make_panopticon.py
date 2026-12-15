@@ -32,6 +32,11 @@ to now in minutes (hours for the shells vacuum), 0 = the newest sample; it is
 wall time, so under the simulator at speed N a window spans N times as much
 simulated time.
 
+The Pressures and Flows buttons in the Fridge Space header, Level and
+Thermometry in the Magnet Space header, and Pressure in the Shells Space
+header open those plots full size in their own tabs (gui/genesis_panopticon_*.bob, also written by this script:
+build_large, LARGE_VIEWS).
+
 Pressures are all in Torr.  The TPG 262 reads in whatever unit its front
 panel is set to (Pump_Unit: mbar, Torr or Pa); the trend-history IOC follows
 that unit and converts, so the Roots gauges' read-backs here are its
@@ -51,6 +56,14 @@ OUT = ROOT / "gui" / "genesis_panopticon.bob"
 #: a 1920x1080 monitor (below the menu, toolbar, tab and zoom rows, above the
 #: status bar) is about 1910 x 920.
 W, H = 1900, 915
+#: the large pressures view: fits a maximized Phoebus window on a 1920x1080
+#: monitor, or its own window when the tab is dragged out
+PRESSURES_LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
+FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
+MAGNET_LEVEL_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_level.bob"
+MAGNET_THERMOMETRY_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_thermometry.bob"
+SHELLS_LARGE = ROOT / "gui" / "genesis_panopticon_shells_pressure.bob"
+LARGE_W, LARGE_H = 1400, 820
 
 CRYO = "UNH:GEN:CRYO"
 HIST = "UNH:GEN:HIST"
@@ -93,6 +106,11 @@ FRIDGE_T = {
     "F9": (140, 70, 20), "F10": (0, 160, 170), "F11": (0, 90, 60),
     "T1": (200, 0, 70), "T3": (40, 40, 140),
 }
+#: the vapour-pressure temperature on the fridge thermometry plots (trend
+#: history FRIDGE:VapT, the readout's Hi/Lo rule), black and drawn last so it
+#: shows over the thermometers: where they meet it is the liquid (Elena Long,
+#: 2026-12-10)
+VAPOR_TRACE = ("Vapor-press. T", "VapT", (0, 0, 0), 0)
 MAGNET_T = {"M1": (200, 30, 30), "M2": (0, 90, 200), "M3": (0, 140, 60), "M4": (210, 120, 0),
             "M5": (110, 50, 170)}
 
@@ -127,8 +145,9 @@ def _name(prefix):
 
 
 def pvref(pv):
-    """PV name as written on the screen: Channel Access, or a formula PV ("=...")."""
-    return pv if pv.startswith("=") else f"ca://{pv}"
+    """PV name as written on the screen: Channel Access, a formula PV ("=..."),
+    or a local display variable ("loc://...")."""
+    return pv if pv.startswith(("=", "loc://")) else f"ca://{pv}"
 
 
 def total(*pvs):
@@ -187,8 +206,9 @@ def label(text, x, y, w, h, size=10, bold=False, fg=TEXT, bg=None, align=0, ital
 
 
 def update(pv, x, y, w, h, size=11, bold=False, fmt=None, prec=None, units=True, bg=WHITE, fg=TEXT,
-           align=0, name=None):
+           align=0, name=None, valign=None):
     extra = f"<format>{fmt}</format>" if fmt is not None else ""
+    extra += f"<vertical_alignment>{valign}</vertical_alignment>" if valign is not None else ""
     extra += f"<precision>{prec}</precision>" if prec is not None else ""
     extra += "" if units else "<show_units>false</show_units>"
     return (f'<widget type="textupdate" version="2.0.0"><name>{name or _name("Upd")}</name>'
@@ -213,23 +233,66 @@ def led(pv, x, y, size=16):
             f"<height>{size}</height></widget>")
 
 
-def open_button(text, bob, x, y, w=110, h=28, name=None):
+def open_button(text, bob, x, y, w=110, h=28, name=None, target="tab"):
     return (f'<widget type="action_button" version="3.0.0"><name>{name or _name("Open")}</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
-            f'<actions><action type="open_display"><file>{escape(bob)}</file><target>tab</target>'
+            f'<actions><action type="open_display"><file>{escape(bob)}</file><target>{target}</target>'
             f"<description>{escape(text)}</description></action></actions>"
             f"<text>{escape(text)}</text></widget>")
 
 
-def card(title, x, y, w, h, key, link=None):
-    """A titled card; link = (button text, .bob) adds a button in its header."""
+def write_button(text, pv, value, x, y, w, h, name, tooltip=None):
+    """A button that writes ``value`` to ``pv`` (a Genesis logic PV, never an instrument)."""
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="action_button" version="3.0.0"><name>{name}</name>'
+            f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f'<actions><action type="write_pv"><pv_name>ca://{escape(pv)}</pv_name>'
+            f"<value>{escape(str(value))}</value><description>{escape(text)}</description></action></actions>"
+            f"<text>{escape(text)}</text>{font(11, True)}{tip}</widget>")
+
+
+def toggle(text, pv, x, y, w, h, name, tooltip=None):
+    """An on/off button for a local display variable (loc://); its LED shows the state."""
+    assert pv.startswith("loc://"), "the Panopticon's inputs write no Channel Access PV"
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="bool_button" version="2.0.0"><name>{name}</name>'
+            f"<pv_name>{escape(pv)}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"<off_label>{escape(text)}</off_label><on_label>{escape(text)}</on_label>"
+            f"<show_led>true</show_led>{font(11, True)}{tip}</widget>")
+
+
+def entry(pv, x, y, w, h, name, tooltip=None):
+    """A box the operator types a whole number into: a local display variable (loc://)."""
+    assert pv.startswith("loc://"), "the Panopticon's inputs write no Channel Access PV"
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="textentry" version="3.0.0"><name>{name}</name>'
+            f"<pv_name>{escape(pv)}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"{font(11, True)}<background_color>{col(WHITE)}</background_color><precision>0</precision>"
+            f"<horizontal_alignment>1</horizontal_alignment><show_units>false</show_units>{tip}</widget>")
+
+
+def progress(pv, x, y, w, h, name, rgb, tooltip=None):
+    """A 0-100 % bar."""
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="progressbar" version="2.0.0"><name>{name}</name>'
+            f"<pv_name>{escape(pvref(pv))}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"<limits_from_pv>false</limits_from_pv><minimum>0.0</minimum><maximum>100.0</maximum>"
+            f"<fill_color>{col(rgb)}</fill_color>{tip}</widget>")
+
+
+def card(title, x, y, w, h, key, link=None, more=()):
+    """A titled card; link = (button text, .bob) adds a button in its header.
+    more = ((text, .bob, widget name), ...): further header buttons, to the
+    right of link's, in that order; the row ends at the card's right edge."""
     out = (rect(x, y, w, h, CARD, CARD_HEADER, name=f"Card_{key}")
            + rect(x, y, w, 26, CARD_HEADER, name=f"Card_{key}_Header")
            + label(title, x + 8, y + 1, w - 16, 24, 13, True, NAVY, name=f"Card_{key}_Title"))
-    if link:
-        text, bob = link
+    buttons = ([(link[0], link[1], f"Card_{key}_Link")] if link else []) + list(more)
+    right = x + w - 4
+    for text, bob, name in reversed(buttons):
         bw = 20 + 8 * len(text)
-        out += open_button(text, bob, x + w - bw - 4, y + 2, bw, 22, name=f"Card_{key}_Link")
+        out += open_button(text, bob, right - bw, y + 2, bw, 22, name=name)
+        right -= bw + 4
     return out
 
 
@@ -272,17 +335,22 @@ def hist(group, key):
 #: time unit of each trend-history group (configs/target_physical/trend_history)
 HIST_UNITS = {"MAG": "min", "FRIDGE": "min", "PRESS": "min", "POL": "min", "SHELLS": "min",
               "LEVEL": "min", "FLOW": "min", "CART": "min", "MAGNET": "min"}
+#: how much each trend-history group keeps (its window), for the large views' notes
+HIST_KEEPS = {"SHELLS": "2 days", "MAGNET": "2 h"}
+HIST_KEEPS_DEFAULT = "6 h"
 
 
-def history_plot(key, title, x, y, w, h, group, traces, axes, span, script=None):
+def history_plot(key, title, x, y, w, h, group, traces, axes, span, script=None,
+                 font_size=9, title_size=10, line_width=2, legend=False):
     """An XY plot of trend-history arrays: x = the group's TIME (relative to
     now, negative, in HIST_UNITS[group]), shown from -span to 0.
 
     traces: (name, history key, rgb, axis); axes: (title, log, minimum, maximum).
     Linear y axes autoscale.  Log axes keep their fixed range: autoscaling a
     log axis breaks (a 1E-323 lower limit) as soon as a trace holds a 0.
-    Unfilled history slots are NaN, so nothing is drawn there."""
-    small = '<font family="Liberation Sans" style="REGULAR" size="9.0"/>'
+    Unfilled history slots are NaN, so nothing is drawn there.
+    The font sizes, line width and legend are for the large views."""
+    small = f'<font family="Liberation Sans" style="REGULAR" size="{float(font_size)}"/>'
     fonts = f"<title_font>{small}</title_font><scale_font>{small}</scale_font>"
     unit = HIST_UNITS[group]
     xa = (f"<x_axis><title>Time ({unit}, 0 = now)</title><autoscale>false</autoscale>"
@@ -300,13 +368,13 @@ def history_plot(key, title, x, y, w, h, group, traces, axes, span, script=None)
     tr = "".join(
         f"<trace><name>{escape(n)}</name><x_pv>ca://{hist(group, 'TIME')}</x_pv>"
         f"<y_pv>ca://{hist(group, k)}</y_pv><axis>{a}</axis><trace_type>1</trace_type>"
-        f"<color>{col(rgb)}</color><line_width>2</line_width><point_type>0</point_type>"
+        f"<color>{col(rgb)}</color><line_width>{line_width}</line_width><point_type>0</point_type>"
         f"<point_size>4</point_size><visible>true</visible></trace>" for n, k, rgb, a in traces)
     return (f'<widget type="xyplot" version="3.0.0"><name>Trend_{key}</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
             f"<title>{escape(title)}</title>"
-            f'<title_font><font family="Liberation Sans" style="BOLD" size="10.0"/></title_font>'
-            f"<show_toolbar>true</show_toolbar><show_legend>false</show_legend>"
+            f'<title_font><font family="Liberation Sans" style="BOLD" size="{float(title_size)}"/></title_font>'
+            f"<show_toolbar>true</show_toolbar><show_legend>{str(legend).lower()}</show_legend>"
             f"{xa}<y_axes>{ax}</y_axes><traces>{tr}</traces>{script or ''}</widget>")
 
 
@@ -351,15 +419,169 @@ def key(x, y, items, wid):
     return "".join(label(text, x + i * wid, y, wid, 14, 8, True, rgb) for i, (text, rgb) in enumerate(items))
 
 
+#: The NMR plot's sweep average (Elena Long, 2026-12-09).  Done by this
+#: screen alone: the button, the sweep count, the fill bar and the averaged
+#: line are local display variables ($(DID): this open screen only), so
+#: nothing is written to any Channel Access PV, the fitter included; the
+#: fits and every other screen keep single sweeps.
+AVG_ON = "loc://nmrAvgOn$(DID)(0)"
+AVG_N = "loc://nmrAvgN$(DID)(10)"
+AVG_FILL = "loc://nmrAvgFill$(DID)(0)"
+AVG_DATA = "loc://nmrAvgData$(DID)<VDoubleArray>(0)"
+AVG_MAX_SWEEPS = 500
+#: frequencies closer than this (MHz) are the same point: 1 Hz
+AVG_AXIS_TOL_MHZ = 1e-6
+
+#: Jython, run by the plot: pvs = DATA, FREQS_MHZ, AVG_ON, AVG_N (read),
+#: AVG_FILL, AVG_DATA (written).  The average is kept in the plot's user data.
+#: tests/test_panopticon_nmr_average.py runs this text in CPython.
+NMR_AVERAGE_SCRIPT = """from org.csstudio.display.builder.runtime.script import PVUtil
+import math
+try:
+    from jarray import array as _jarray
+except ImportError:
+    _jarray = None
+MAX_SWEEPS = MAXSWEEPS
+TOL = AXISTOL
+
+def _array(pv):
+    try:
+        return [float(v) for v in PVUtil.getDoubleArray(pv)]
+    except Exception:
+        return []
+
+def _number(pv, default):
+    try:
+        v = PVUtil.getDouble(pv)
+    except Exception:
+        return default
+    if math.isnan(v) or math.isinf(v):
+        return default
+    return v
+
+def _stamp(pv):
+    try:
+        return PVUtil.getTimeString(pv)
+    except Exception:
+        return None
+
+def _clear(st):
+    st["sweeps"] = []
+    st["sum"] = None
+    st["cnt"] = None
+    st["axis"] = None
+
+def _add(st, axis, sweep):
+    same = st["axis"] is not None and len(st["axis"]) == len(axis)
+    if same:
+        for a, b in zip(st["axis"], axis):
+            if abs(a - b) > TOL:
+                same = False
+                break
+    if not same:
+        # another frequency axis: sweeps on different axes can't be averaged
+        _clear(st)
+        st["axis"] = axis
+        st["sum"] = [0.0] * len(axis)
+        st["cnt"] = [0] * len(axis)
+    st["sweeps"].append(sweep)
+    for i, v in enumerate(sweep):
+        if not math.isnan(v):
+            st["sum"][i] += v
+            st["cnt"][i] += 1
+
+def _trim(st, n):
+    while len(st["sweeps"]) > n:
+        old = st["sweeps"].pop(0)
+        for i, v in enumerate(old):
+            if not math.isnan(v):
+                st["sum"][i] -= v
+                st["cnt"][i] -= 1
+
+def _write(pv, value):
+    try:
+        pv.write(value)
+    except Exception:
+        pass
+
+def _show_average(on):
+    try:
+        widget.setPropertyValue("traces[0].visible", not on)
+        widget.setPropertyValue("traces[1].visible", on)
+    except Exception:
+        pass
+
+st = widget.getUserData("nmr_average")
+if st is None:
+    st = {"on": False, "stamp": None, "fill": None, "shown": None}
+    _clear(st)
+    widget.setUserData("nmr_average", st)
+
+on = _number(pvs[2], 0.0) != 0.0
+n = int(_number(pvs[3], 10.0))
+n = max(1, min(n, MAX_SWEEPS))
+if not on:
+    # off empties the average: the next On starts afresh
+    _clear(st)
+    st["on"] = False
+    fill = 0.0
+else:
+    freqs = _array(pvs[1])
+    data = _array(pvs[0])
+    # a new sweep: a new time stamp (or, without one, new numbers)
+    stamp = _stamp(pvs[0])
+    if stamp is None:
+        stamp = [v for v in data if not math.isnan(v)]
+    if not st["on"] or stamp != st["stamp"]:
+        npts = 0
+        for f in freqs:
+            if math.isnan(f):
+                break
+            npts += 1
+        npts = min(npts, len(data))
+        sweep = data[:npts]
+        # a sweep with no numbers yet (no fit published) is not counted
+        if [v for v in sweep if not math.isnan(v)]:
+            _add(st, freqs[:npts], sweep)
+    st["on"] = True
+    st["stamp"] = stamp
+    _trim(st, n)
+    fill = 100.0 * len(st["sweeps"]) / n
+    if st["sum"] is not None:
+        full = len(freqs)
+        mean = []
+        for s, c in zip(st["sum"], st["cnt"]):
+            mean.append(s / c if c > 0 else float("nan"))
+        mean.extend([float("nan")] * max(0, full - len(mean)))
+        _write(pvs[5], _jarray(mean, "d") if _jarray is not None else mean)
+if fill != st["fill"]:
+    _write(pvs[4], fill)
+    st["fill"] = fill
+if on != st["shown"]:
+    _show_average(on)
+    st["shown"] = on
+""".replace("MAXSWEEPS", str(AVG_MAX_SWEEPS)).replace("AXISTOL", repr(AVG_AXIS_TOL_MHZ))
+
+
 def nmr_plot(x, y, w, h):
     # The processed NMR signal only, as a line (Elena Long, 2026-10-24).
+    # Two traces (Elena Long, 2026-12-09): the fitter's newest sweep, and the
+    # screen's own running average of the last N; the Average button shows
+    # one or the other (NMR_AVERAGE_SCRIPT).
     # Phoebus reads the fitter's waveforms at their full length; the fitter
     # pads FREQS_MHZ with NaN, so the line ends with the sweep (it used to be
     # points, when the zero tail drew a line back to 0 MHz).
-    def trace(name, pv, rgb, size):
-        return (f"<trace><name>{name}</name><x_pv>ca://{FIT}:FREQS_MHZ</x_pv><y_pv>ca://{FIT}:{pv}</y_pv>"
+    def trace(name, y_pv, rgb, size, visible=True):
+        return (f"<trace><name>{name}</name><x_pv>ca://{FIT}:FREQS_MHZ</x_pv><y_pv>{escape(y_pv)}</y_pv>"
                 f"<axis>0</axis><trace_type>1</trace_type><color>{col(rgb)}</color>"
-                f"<line_width>2</line_width><point_type>0</point_type><point_size>{size}</point_size></trace>")
+                f"<line_width>2</line_width><point_type>0</point_type><point_size>{size}</point_size>"
+                f"<visible>{str(visible).lower()}</visible></trace>")
+    pv_list = "".join(f'<pv_name trigger="{t}">{escape(pv)}</pv_name>'
+                      for pv, t in ((f"ca://{FIT}:DATA", "true"), (f"ca://{FIT}:FREQS_MHZ", "false"),
+                                    (AVG_ON, "true"), (AVG_N, "true"), (AVG_FILL, "false"),
+                                    (AVG_DATA, "false")))
+    script = (f'<scripts><script file="EmbeddedPy" check_connections="false">'
+              f"<text>{escape(NMR_AVERAGE_SCRIPT)}</text>{pv_list}</script></scripts>")
     return (f'<widget type="xyplot" version="3.0.0"><name>NMR_Signal</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
             f"<title></title><show_toolbar>true</show_toolbar><show_legend>false</show_legend>"
@@ -370,7 +592,8 @@ def nmr_plot(x, y, w, h):
             f"<y_axes><y_axis><title>Signal (arb.)</title><autoscale>true</autoscale><minimum>0.0</minimum>"
             f"<maximum>1.0</maximum><log_scale>false</log_scale><show_grid>true</show_grid>"
             f"<on_right>false</on_right></y_axis></y_axes>"
-            f"<traces>{trace('processed NMR', 'DATA', RED, 3)}</traces></widget>")
+            f"<traces>{trace('processed NMR', f'ca://{FIT}:DATA', RED, 3)}"
+            f"{trace('processed NMR (average)', AVG_DATA, RED, 3, visible=False)}</traces>{script}</widget>")
 
 
 # ------------------------------------------------------------------ panels
@@ -396,15 +619,27 @@ def header():
     return w
 
 
+#: the Magnet Space plots, on the Panopticon and in their large views
+MAGNET_LEVEL_TITLE = "Magnet LHe level (in)"
+MAGNET_LEVEL_TRACES = [("Magnet LHe", "Magnet_LI", LHE_BLUE, 0)]
+MAGNET_LEVEL_AXIS = ("in", False, 0, 31)
+MAGNET_T_TITLE = "Magnet thermometry (K)"
+MAGNET_T_TRACES = [(s, f"{s}_TI", c, 0) for s, c in MAGNET_T.items()]
+MAGNET_T_AXIS = ("K", False, 0, 10)
+
+
 def magnet_space():
     x, y = 4, 48
-    # Elena Long (2026-11-04): the Magnet button opens the magnet controller
-    w = [card("Magnet Space", x, y, 610, 232, "Magnet", ("Magnet", "genesis_magnet.bob"))]
-    w.append(history_plot("MagnetLevel", "Magnet LHe level (in)", 12, 80, 160, 192, "LEVEL",
-                          [("Magnet LHe", "Magnet_LI", LHE_BLUE, 0)], [("in", False, 0, 31)], 40))
-    w.append(history_plot("MagnetThermometry", "Magnet thermometry (K)", 178, 80, 330, 176, "MAG",
-                          [(s, f"{s}_TI", c, 0) for s, c in MAGNET_T.items()],
-                          [("K", False, 0, 10)], 15))
+    # Level and Thermometry open those plots full size (Elena Long,
+    # 2026-12-08; the magnet controller is the Superconducting Magnet card's
+    # Magnet button, and the header's)
+    w = [card("Magnet Space", x, y, 610, 232, "Magnet",
+              more=tuple((k, v["path"].name, f"Card_Magnet_{k}") for k, v in LARGE_VIEWS.items()
+                         if v["card"] == "Magnet"))]
+    w.append(history_plot("MagnetLevel", MAGNET_LEVEL_TITLE, 12, 80, 160, 192, "LEVEL",
+                          MAGNET_LEVEL_TRACES, [MAGNET_LEVEL_AXIS], 40))
+    w.append(history_plot("MagnetThermometry", MAGNET_T_TITLE, 178, 80, 330, 176, "MAG",
+                          MAGNET_T_TRACES, [MAGNET_T_AXIS], 15))
     w.append(key(196, 258, list(MAGNET_T.items()), 60))
     # magnet LHe level bar: 0-31 inch, alarm at 20", magnet top at 16.5"
     top, h = 100, 136
@@ -421,7 +656,7 @@ def magnet_space():
 #: live entries carry (format, precision): 1 = decimal, 2 = exponential
 FRIDGE_READOUTS = (
     ("live", FRIDGE_LEVEL, "Fridge LHe (in)", (1, 1)),
-    ("live", f"{CRYO}:VAC:LOW:Mano_VapT", "Vapor-press. T (K)", (1, 3)),
+    ("vapor", None, "Vapor-press. T (K)", None),
     ("live", f"{CRYO}:CELL:Cell_PI", "Mano. Hi (Torr)", (2, 3)),
     ("live", f"{CRYO}:VAC:LOW:Mano_PI", "Mano. Lo (Torr)", (2, 3)),
     ("live", f"{HIST}:PRESS:Pump_Torr_NOW", "Roots top (Torr)", (2, 3)),
@@ -434,27 +669,106 @@ FRIDGE_READOUTS = (
 )
 
 
+#: the Fridge Space pressures plot, on the Panopticon and in its large view.
+#: The history IOC converts the TPG 262 from its display unit to Torr
+#: (Pump_Torr, OVC_Torr).  1-1000 Torr, log (Elena Long, 2026-10-24).
+PRESSURES_TITLE = "Pressures (Torr, log)"
+PRESSURE_TRACES = [("Mano. Hi", "Cell_PI", (230, 110, 0), 0),
+                   ("Mano. Lo", "Mano_PI", (0, 140, 60), 0),
+                   ("Roots top", "Pump_Torr", (220, 0, 160), 0),
+                   ("Roots bottom", "OVC_Torr", (120, 40, 200), 0)]
+PRESSURE_AXIS = ("Torr", True, 1, 1000)
+#: the live reading beside each trace in the large view (as in FRIDGE_READOUTS)
+PRESSURE_NOW = {"Cell_PI": f"{CRYO}:CELL:Cell_PI", "Mano_PI": f"{CRYO}:VAC:LOW:Mano_PI",
+                "Pump_Torr": f"{HIST}:PRESS:Pump_Torr_NOW", "OVC_Torr": f"{HIST}:PRESS:OVC_Torr_NOW"}
+
+#: the Fridge Space flows plot, on the Panopticon and in its large view
+FLOWS_TITLE = "Flows (slm)"
+FLOW_TRACES = [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SLM"),
+                                                       ("Roots L", "LPump_SLM"),
+                                                       ("Roots R", "RPump_SLM"))]
+FLOW_AXIS = ("slm", False, 0, 10)
+FLOW_NOW = {"SepFlow_SLM": FLOW_SEP, "LPump_SLM": FLOW_L, "RPump_SLM": FLOW_R}
+#: boil-off heat, (Roots L + R) x 59.5 mW/slm, served by the trend history
+#: (FLOW:Roots_mW, never the separator); only in the Flows view, not on the
+#: Panopticon yet (Elena Long, 2026-12-08)
+HEAT = f"{HIST}:FLOW:Roots_mW"
+HEAT_RGB, BASE_RGB = (200, 40, 40), (110, 110, 110)
+
+
+def flows_heat():
+    """The Flows view's boil-off heat: a plot under the flows, with the
+    baseline drawn, and the numbers and Set baseline button beside it."""
+    w = [history_plot("FlowsHeat", "Boil-off heat, Roots L + R (mW)", 10, 496, 1090, LARGE_H - 506, "FLOW",
+                      [("Roots L + R heat", "Roots_mW", HEAT_RGB, 0),
+                       ("Baseline", "Roots_mW_BASE_LINE", BASE_RGB, 0)],
+                      [("mW", False, 0, 1000)], 60, font_size=12, title_size=14, line_width=3, legend=True),
+         label("Boil-off heat", 1112, 506, 278, 24, 14, True, NAVY),
+         label("Roots L + R flow x 59.5 mW/slm; the separator is not included", 1112, 530, 278, 30, 9,
+               False, MUTED, wrap=True, valign=0)]
+    rows = (("Now (mW)", f"{HEAT}_NOW", HEAT_RGB, 18, "Heat_Now"),
+            ("Baseline (mW)", f"{HEAT}_BASE", BASE_RGB, 14, "Heat_Base"),
+            ("Change since baseline (mW)", f"{HEAT}_DELTA", TEXT, 18, "Heat_Delta"))
+    y = 564
+    for caption, pv, rgb, size, name in rows:
+        w.append(label(caption, 1112, y, 278, 16, 10, True, rgb))
+        w.append(update(pv, 1112, y + 16, 278, 32, size, True, fmt=1, prec=0, name=name))
+        y += 54
+    w.append(write_button("Set baseline = now", f"{HEAT}_SET_BASE", 1, 1112, y + 4, 278, 32, "Heat_Set_Base",
+                          tooltip="The baseline becomes the boil-off heat now; the change since then is the "
+                                  "heat added (e.g. press just before turning a source on)"))
+    return w
+
+#: the Shells Space vacuum plot, on the Panopticon and in its large view
+SHELLS_TITLE = "Shells (insulating) vacuum, log"
+SHELLS_TRACES = [("IONIVAC", "Ion_PI", (110, 50, 200), 0)]
+SHELLS_AXIS = ("Torr", True, 1e-8, 1e-3)
+
+
+#: the large views of the Fridge, Magnet and Shells Space plots, opened from their
+#: card's header (operator requests and Elena Long, 2026-12-08): the card,
+#: file, title, the plot (key, title, history group, traces, axis, window in
+#: min), the readings now ({history key: PV}), their unit and (format,
+#: precision), as the Panopticon shows them
+LARGE_VIEWS = {
+    "Pressures": dict(card="Fridge", path=PRESSURES_LARGE, title="Fridge pressures", what="pressures",
+                      plot=("FridgePressuresLarge", PRESSURES_TITLE, "PRESS", PRESSURE_TRACES, PRESSURE_AXIS, 60),
+                      now=PRESSURE_NOW, unit="Torr", fmt=(2, 3)),
+    "Flows": dict(card="Fridge", path=FLOWS_LARGE, title="Fridge flows", what="flows",
+                  plot=("FlowsLarge", FLOWS_TITLE, "FLOW", FLOW_TRACES, FLOW_AXIS, 60),
+                  now=FLOW_NOW, unit="slm", fmt=(1, 2), plot_h=436, extra=flows_heat),
+    "Level": dict(card="Magnet", path=MAGNET_LEVEL_LARGE, title="Magnet LHe level", what="LHe level",
+                  plot=("MagnetLevelLarge", MAGNET_LEVEL_TITLE, "LEVEL", MAGNET_LEVEL_TRACES,
+                        MAGNET_LEVEL_AXIS, 40),
+                  now={"Magnet_LI": MAGNET_LEVEL}, unit="in", fmt=(1, 1)),
+    "Thermometry": dict(card="Magnet", path=MAGNET_THERMOMETRY_LARGE, title="Magnet thermometry",
+                        what="thermometry",
+                        plot=("MagnetThermometryLarge", MAGNET_T_TITLE, "MAG", MAGNET_T_TRACES, MAGNET_T_AXIS, 15),
+                        now={f"{s}_TI": thermometer_pv(s) for s in MAGNET_T}, unit="K", fmt=(1, 3)),
+    "Pressure": dict(card="Shells", path=SHELLS_LARGE, title="Shells vacuum", what="vacuum",
+                     plot=("ShellsVacuumLarge", SHELLS_TITLE, "SHELLS", SHELLS_TRACES, SHELLS_AXIS, 60),
+                     now={"Ion_PI": f"{CRYO}:ION:Ion_PI"}, unit="Torr", fmt=(2, 2)),
+}
+
+
 def fridge_space():
     x, y = 4, 284
-    w = [card("Fridge Space", x, y, 610, 410, "Fridge", ("Fridge", "genesis_cryo_fridge.bob"))]
-    w.append(history_plot("Flows", "Flows (slm)", 12, 314, 170, 136, "FLOW",
-                          [(n, k, FLOW_COLOURS[n], 0) for n, k in (("Separator", "SepFlow_SLM"),
-                                                                    ("Roots L", "LPump_SLM"),
-                                                                    ("Roots R", "RPump_SLM"))],
-                          [("slm", False, 0, 10)], 60))
+    # Pressures and Flows: those plots full size, as they are small here
+    # (operator requests; Elena Long, 2026-12-08: beside Fridge in the
+    # header).  In a tab, like every Genesis link; drag the tab out of
+    # Phoebus to make it a separate window.
+    w = [card("Fridge Space", x, y, 610, 410, "Fridge", ("Fridge", "genesis_cryo_fridge.bob"),
+              more=tuple((k, v["path"].name, f"Card_Fridge_{k}") for k, v in LARGE_VIEWS.items()
+                         if v["card"] == "Fridge"))]
+    w.append(history_plot("Flows", FLOWS_TITLE, 12, 314, 170, 136, "FLOW", FLOW_TRACES, [FLOW_AXIS], 60))
     w.append(key(12, 451, [("Sep.", FLOW_COLOURS["Separator"]), ("Roots L", FLOW_COLOURS["Roots L"]),
                            ("Roots R", FLOW_COLOURS["Roots R"])], 56))
-    # the history IOC converts the TPG 262 from its display unit to Torr (Pump_Torr, OVC_Torr)
-    w.append(history_plot("FridgePressures", "Pressures (Torr, log)", 12, 470, 170, 194, "PRESS",
-                          [("Mano. Hi", "Cell_PI", (230, 110, 0), 0),
-                           ("Mano. Lo", "Mano_PI", (0, 140, 60), 0),
-                           ("Roots top", "Pump_Torr", (220, 0, 160), 0),
-                           ("Roots bottom", "OVC_Torr", (120, 40, 200), 0)],
-                          [("Torr", True, 1, 1000)], 60))   # 1-1000 Torr, log (Elena Long, 2026-10-24)
+    w.append(history_plot("FridgePressures", PRESSURES_TITLE, 12, 470, 170, 194, "PRESS",
+                          PRESSURE_TRACES, [PRESSURE_AXIS], 60))
     w.append(key(12, 666, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
     w.append(key(12, 679, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
-    w.append(history_plot("FridgeThermometry", "Fridge thermometry (K)", 188, 314, 282, 224, "FRIDGE",
-                          [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()],
+    w.append(history_plot("FridgeThermometry", "Fridge thermometry (K); black: vapor T", 188, 314, 282, 224, "FRIDGE",
+                          [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()] + [VAPOR_TRACE],
                           [("K", False, 0, 300)], 40,       # linear (Elena Long, 2026-10-24)
                           script=fridge_range_script()))
     w.append(history_plot("FridgeLevel", "Fridge LHe level (in)", 188, 544, 282, 142, "LEVEL",
@@ -465,6 +779,8 @@ def fridge_space():
             fmt, prec = what
             w.append(field(caption, ref, 476, yy, 132, 10, prec=prec, fmt=fmt,
                            units=not ref.startswith("="), compact=True))
+        elif kind == "vapor":
+            w.append(vapor_readout(caption, 476, yy, 132))
         else:
             w.append(placeholder(ref, caption, 476, yy, 132, what, compact=True))
     return w
@@ -472,10 +788,12 @@ def fridge_space():
 
 def shells_space():
     x, y = 4, 698
-    w = [card("Shells Space", x, y, 304, 213, "Shells")]
-    w.append(history_plot("ShellsVacuum", "Shells (insulating) vacuum, log", 12, 728, 214, 176, "SHELLS",
-                          [("IONIVAC", "Ion_PI", (110, 50, 200), 0)],
-                          [("Torr", True, 1e-8, 1e-3)], 60))
+    # Pressure opens the vacuum plot full size (Elena Long, 2026-12-08)
+    w = [card("Shells Space", x, y, 304, 213, "Shells",
+              more=tuple((k, v["path"].name, f"Card_Shells_{k}") for k, v in LARGE_VIEWS.items()
+                         if v["card"] == "Shells"))]
+    w.append(history_plot("ShellsVacuum", SHELLS_TITLE, 12, 728, 214, 176, "SHELLS",
+                          SHELLS_TRACES, [SHELLS_AXIS], 60))
     w.append(field("IONIVAC", f"{CRYO}:ION:Ion_PI", 232, 728, 72, 10, prec=2, fmt=2))
     w.append(field("Gauge comm", f"{CRYO}:ION:COMM", 232, 772, 72, 9, bold=False))
     return w
@@ -525,7 +843,7 @@ CARTOON_MARKERS = {
     "F11": (873, 800), "T1": (900, 925), "T3": (900, 1000),
     # magnet sensors, right side of the magnet LHe space: M1 on the highest neck baffle,
     # M2 on the lowest neck baffle (top of the belly), M3 on the magnet-support
-    # baffle at 16.5", M4 at the solenoid's top, M5 at its bottom
+    # baffle at 16.5", M4 on the solenoid's wrap a fifth of the way down, M5 at its bottom
     "M1": (985, 376), "M2": (985, 579), "M3": (985, 801), "M4": (960, 0), "M5": (960, 0),
 }
 
@@ -620,8 +938,14 @@ def _box(widget_xml):
     return el.findtext("name"), (x, y, x + int(el.findtext("width")), y + int(el.findtext("height")))
 
 
-#: markers that sit on (above) or hang from (below) a drawn part
-ATTACH = {"M4": ("top", "Coil_R"), "M5": ("bottom", "Coil_R"), "M1": ("above", "Magnet_Baffle_N5"), "F3": ("below", "Baffle_U5"), "F5": ("above", "Shape_Separator"),
+#: M4 is on the coil's yellow protective wrap, about a fifth of the way down
+#: from the coil's top (inside its upper quarter), not on the blue rim at the
+#: top: July 2020 magnet thermometer photos (Elena Long, 2026-12-08)
+M4_DOWN_COIL = 0.2
+
+#: markers that sit on (above) or hang from (below) a drawn part, or at its
+#: top / bottom edge, or (a number) that fraction of the way down it
+ATTACH = {"M4": (M4_DOWN_COIL, "Coil_R"), "M5": ("bottom", "Coil_R"), "M1": ("above", "Magnet_Baffle_N5"), "F3": ("below", "Baffle_U5"), "F5": ("above", "Shape_Separator"),
           "F6": ("below", "Shape_Separator"), "M2": ("above", "Magnet_Baffle_N1"),
           "M3": ("above", "Magnet_Baffle_Support")}
 
@@ -689,8 +1013,9 @@ def insert_cartoon():
         cx, cy = to_screen(mx, my)
         if sensor in ATTACH:
             side, part = ATTACH[sensor]
-            cy = {"above": boxes[part][1] - half, "below": boxes[part][3] + half,
-                  "top": boxes[part][1], "bottom": boxes[part][3]}[side]
+            top, bottom = boxes[part][1], boxes[part][3]
+            cy = (round(top + side * (bottom - top)) if isinstance(side, float) else
+                  {"above": top - half, "below": bottom + half, "top": top, "bottom": bottom}[side])
         marks[sensor] = (round(cx), cy)
     # the fridge's liquid, just above the can and the nose (Elena Long, 2026-11-04)
     can_fill, nose_fill = fridge_fill(boxes["Shape_Fridge_Can"], boxes["Shape_Nose"], marks)
@@ -700,6 +1025,21 @@ def insert_cartoon():
             w.append(can_fill)
         elif "<name>Shape_Nose</name>" in d:
             w.append(nose_fill)
+    # the separator flow inside the can (Elena Long, 2026-12-09): whole slm to
+    # fit its width, a caption above and the unit below.  Screen coordinates:
+    # the drawing's text keeps its size while the shapes scale.
+    # The box is 75% of the can's inner width x 18 px, centred on the can, the
+    # number at full size in the middle of it (Elena Long, 2026-12-09).
+    x0, y0, x1, y1 = boxes["Shape_Separator"]
+    sw = x1 - x0
+    bw, bh = round(0.75 * (sw - 6)), round(0.75 * 18)
+    bx, by = round((x0 + x1 - bw) / 2), round((y0 + y1 - bh) / 2)
+    w.append(label("Sep.Flow", x0 + 1, by - 13, sw - 2, 12, 7, True, (0, 0, 0), align=1,
+                   name="Separator_Flow_Caption"))
+    w.append(update(FLOW_SEP, bx, by, bw, bh, 10, True, prec=0, units=False,
+                    bg=WHITE, fg=(0, 0, 0), align=1, valign=1, name="Separator_Flow_Insert"))
+    w.append(label("slm", x0 + 1, by + bh + 1, sw - 2, 11, 7, False, (0, 0, 0), align=1,
+                   name="Separator_Flow_Unit"))
     # one column of value boxes in the markers' top-to-bottom order; the
     # magnet sensors' boxes are set off to the right of the fridge's
     # route each line's run across (top to bottom), then stack the value
@@ -722,8 +1062,10 @@ def insert_cartoon():
         # magnet sensors' then run on along their own row to their column
         ends = [(F_COLUMN - 2, top + 10)] + ([(col - 2, top + 10)] if col != F_COLUMN else [])
         w.append(label(sensor, col, top, 20, 20, 9, True, TEXT))
-        w.append(update(thermometer_pv(sensor), col + 20, top, 50, 20, 10, True, prec=1, bg=rgb,
-                        fg=ink(rgb), align=1, name=f"Insert_{sensor}"))
+        # every thermometer's number 12 pt, centred both ways in its box
+        # (Elena Long, 2026-12-09)
+        w.append(update(thermometer_pv(sensor), col + 20, top, 50, 20, 12, True, prec=1,
+                        bg=rgb, fg=ink(rgb), align=1, valign=1, name=f"Insert_{sensor}"))
         w.append(leader(runs[sensor] + ends, name=f"Leader_{sensor}"))
         w.append(rect(round(cx - half), round(cy - half), MARKER, MARKER, rgb, (30, 30, 30),
                       name=f"Marker_{sensor}"))
@@ -766,24 +1108,87 @@ def lhe_fill(axis_x, lo_in, hi_in, half, name):
     return xml.replace("</widget>", f"<visible>false</visible>{rules}</widget>")
 
 
+#: Where the vapour-pressure temperature switches gauges: Manometer-Hi above,
+#: Manometer-Lo below, as the old DAQ did.  Must equal
+#: genesis_common.its90_helium.SWITCH_TORR (tests/test_vapor_pressure_choice.py).
+VAPOR_SWITCH_TORR = 5.0
+
+#: the vapour-pressure PVs every script that uses the temperature reads, in order
+VAPOR_PVS = (f"{CRYO}:CELL:Cell_PI", f"{CRYO}:CELL:Cell_VapT", f"{CRYO}:VAC:LOW:Mano_VapT")
+
+#: its90_helium.choose_vapor, in the Jython the Phoebus scripts run (they
+#: cannot import Genesis).  tests/test_vapor_pressure_choice.py runs this text
+#: against choose_vapor so the two can't drift apart.
+VAPOR_RULE_PY = """
+# Which gauge gives the vapour-pressure temperature (Ells, 2026-12-08):
+# Manometer-Hi above SWITCH Torr, as the old DAQ did, Manometer-Lo below;
+# if that gauge has no temperature, the other one; else none.
+def _finite(v):
+    return v is not None and not math.isnan(v) and not math.isinf(v)
+def choose_vapor(hi_torr, hi_kelvin, lo_kelvin):
+    if _finite(hi_torr) and hi_torr > SWITCH:
+        order = (("Hi", hi_kelvin), ("Lo", lo_kelvin))
+    else:
+        order = (("Lo", lo_kelvin), ("Hi", hi_kelvin))
+    for source, kelvin in order:
+        if _finite(kelvin):
+            return kelvin, source
+    return float("nan"), ""
+def read_double(pv):
+    try:
+        return PVUtil.getDouble(pv)
+    except Exception:
+        return float("nan")
+""".replace("SWITCH", repr(VAPOR_SWITCH_TORR))
+
+VAPOR_READOUT_SCRIPT = """from org.csstudio.display.builder.runtime.script import PVUtil
+import math
+RULE
+kelvin, source = choose_vapor(read_double(pvs[0]), read_double(pvs[1]), read_double(pvs[2]))
+if source:
+    widget.setPropertyValue("text", "%.3f K (%s)" % (kelvin, source))
+else:
+    widget.setPropertyValue("text", "no reading")
+""".replace("RULE", VAPOR_RULE_PY)
+
+
+def scripted(xml, script, pvs, check_connections=False):
+    """Attach an embedded script to a widget.  check_connections=False runs it
+    even while one of its PVs is disconnected (each read is guarded), so one
+    absent gauge doesn't blank a reading another gauge can give."""
+    from xml.sax.saxutils import escape as esc
+    check = '' if check_connections else ' check_connections="false"'
+    names = "".join(f'<pv_name trigger="true">ca://{pv}</pv_name>' for pv in pvs)
+    return xml.replace("</widget>", f'<scripts><script file="EmbeddedPy"{check}>'
+                                    f"<text>{esc(script)}</text>{names}</script></scripts></widget>")
+
+
+def vapor_readout(caption, x, y, w):
+    """The vapour-pressure temperature, from whichever manometer is in range
+    (its90_helium.choose_vapor), with the gauge it came from: "2.446 K (Hi)"."""
+    tip = (f"He-4 vapour-pressure temperature (ITS-90). From Manometer-Hi above "
+           f"{VAPOR_SWITCH_TORR:g} Torr and Manometer-Lo below, as the old DAQ did; "
+           "if that gauge has no reading, from the other one.")
+    value = label("no reading", x, y + 13, w, 20, 10, True, TEXT, WHITE, tooltip=tip, name="VaporTemp_Value")
+    return label(caption, x, y, w, 13, 9, False, MUTED) + scripted(value, VAPOR_READOUT_SCRIPT, VAPOR_PVS)
+
+
 FRIDGE_FILL_SCRIPT = """from org.csstudio.display.builder.runtime.script import PVUtil, ScriptUtil
 import math
 # Elena Long (2026-11-04): the fridge LHe fill reaches the highest covered
-# thermometer -- one within COVERED of the vapour-pressure temperature (pv0),
-# or, above Manometer-Lo's range, of the coldest bath reading
+# thermometer -- one within COVERED of the vapour-pressure temperature
+# (Manometer-Hi or -Lo, pvs 0-2: choose_vapor), or, with neither, of the
+# coldest bath reading
 names = NAMES
 ys = YS
 temps = []
 for i in range(len(names)):
     try:
-        temps.append(PVUtil.getDouble(pvs[i + 1]))
+        temps.append(PVUtil.getDouble(pvs[i + 3]))
     except Exception:
         temps.append(float("nan"))
 good = [t for t in temps if not math.isnan(t) and 0.5 < t < 5.5]
-try:
-    ref = PVUtil.getDouble(pvs[0])
-except Exception:
-    ref = float("nan")
+ref = choose_vapor(read_double(pvs[0]), read_double(pvs[1]), read_double(pvs[2]))[0]
 if math.isnan(ref) or not 0.5 < ref < 5.5:
     ref = min(good) if good else float("nan")
 covered = [ys[i] for i in range(len(names))
@@ -816,9 +1221,13 @@ def fridge_fill(can_box, nose_box, marks):
               .replace("COVERED", repr(COVERED_K)).replace("MARGIN", "6")
               .replace("CAN_TOP", str(int(can_box[1]))).replace("CAN_BOTTOM", str(int(can_box[3])))
               .replace("NOSE_TOP", str(int(nose_box[1]))).replace("NOSE_BOTTOM", str(int(nose_box[3]))))
-    pvs = [f'<pv_name trigger="true">ca://{CRYO}:VAC:LOW:Mano_VapT</pv_name>']
+    # the rule goes in after the substitutions above, so they can't touch it
+    script = script.replace("import math\n", "import math\n" + VAPOR_RULE_PY, 1)
+    pvs = [f'<pv_name trigger="true">ca://{pv}</pv_name>' for pv in VAPOR_PVS]
     pvs += [f'<pv_name trigger="true">ca://{thermometer_pv(s)}</pv_name>' for s in names]
-    scripts = f'<scripts><script file="EmbeddedPy"><text>{esc(script)}</text>{"".join(pvs)}</script></scripts>'
+    # runs with a gauge or thermometer disconnected: every read is guarded
+    scripts = (f'<scripts><script file="EmbeddedPy" check_connections="false"><text>{esc(script)}</text>'
+               f'{"".join(pvs)}</script></scripts>')
     can = rect(int(can_box[0]) + 1, int(can_box[1]) + 1, int(can_box[2] - can_box[0]) - 2,
                int(can_box[3] - can_box[1]) - 2, FRIDGE_LHE_FILL, name="Fridge_LHe_Fill",
                tooltip="Fridge LHe: up to the highest thermometer reading the vapour-pressure temperature")
@@ -951,6 +1360,19 @@ def nmr():
         w.append(label("%", cx + 110, yy + 14, 20, 30, 12, True))
     w.append(field("red. chi2", f"{FIT}:RED_CHISQ", cx, 324, cw, 10, prec=3))
     w.append(field("Last fit", f"{FIT}:LAST_TS", cx, 364, cw, 9))
+    # the plot's sweep average, bottom left (Elena Long, 2026-12-09): the
+    # button, the number of sweeps, and a bar filling until the average holds
+    # them all; turning it off empties the average.  This screen's view only:
+    # no PV is written, and the fits and other screens keep single sweeps.
+    w.append(label("Plot average (sweeps)", cx, 498, cw, 14, 9, True, MUTED))
+    w.append(toggle("Average", AVG_ON, cx, 514, 78, 28, "NMR_Average",
+                    "Show the running average of the last N sweeps in this NMR plot. "
+                    "This view only: no PV is written and the fits use single sweeps. "
+                    "Off empties the average."))
+    w.append(entry(AVG_N, cx + 82, 514, cw - 82, 28, "NMR_Average_N",
+                   f"Number of sweeps in the average (1-{AVG_MAX_SWEEPS})"))
+    w.append(progress(AVG_FILL, cx, 546, cw, 14, "NMR_Average_Fill", NAVY,
+                      "Sweeps in the average so far, out of the number asked for"))
     # the processed NMR signal above the polarization history, right of the column
     px, pw = 1146, 490
     w.append(nmr_plot(px, 104, pw, 230))
@@ -1046,23 +1468,72 @@ def slowsweep():
     return w
 
 
+def _display(name, width, height, widgets) -> str:
+    body = "\n  ".join(widgets)
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
+            f"<!-- Generated by tools/make_panopticon.py: edit the generator, not this file. -->\n"
+            f'<display version="2.0.0">\n'
+            f"  <name>{escape(name)}</name>\n  <width>{width}</width>\n  <height>{height}</height>\n"
+            f"  <background_color>{col(WHITE)}</background_color>\n  {body}\n</display>\n")
+
+
+def large_view_note(view: str) -> str:
+    """The note beside a large view's plot: its time axis and history."""
+    _, _, group, _, _, span = LARGE_VIEWS[view]["plot"]
+    unit = {"min": "minutes", "h": "hours"}[HIST_UNITS[group]]
+    shown = "hour" if (span, HIST_UNITS[group]) == (60, "min") else f"{span} {HIST_UNITS[group]}"
+    return (f"Time is in {unit} before now (0 = newest). The plot opens on the last {shown}, like the "
+            f"Panopticon; the trend history keeps {HIST_KEEPS.get(group, HIST_KEEPS_DEFAULT)}. "
+            "Zoom and pan with the plot's toolbar.")
+
+
+def build_large(view: str) -> str:
+    """A Fridge, Magnet or Shells Space plot full size, in its own tab
+    (opened by its button in that card's header on the Panopticon).  The same traces, scale and window
+    as the Panopticon's plot, with a legend, bigger fonts and each trace's
+    reading now.  Read-only, like the Panopticon."""
+    v = LARGE_VIEWS[view]
+    key_, title, group, traces, axis, span = v["plot"]
+    fmt, prec = v["fmt"]
+    _n[0] = 0
+    w = [rect(0, 0, LARGE_W, LARGE_H, WHITE, name="Page"),
+         rect(0, 0, LARGE_W, 44, NAVY_DARK, name="Header"),
+         label(v["title"], 14, 2, 600, 26, 18, True, WHITE, name="Title"),
+         label(f"The Panopticon's {v['card']} Space {v['what']} plot, full size (read-only)", 15, 26, 900, 16, 9,
+               False, WHITE),
+         history_plot(key_, title, 10, 54, 1090, v.get("plot_h", LARGE_H - 64), group, traces, [axis], span,
+                      font_size=12, title_size=14, line_width=3, legend=True),
+         label("Now", 1112, 54, 278, 24, 14, True, NAVY)]
+    for i, (name, k, rgb, _axis) in enumerate(traces):
+        y = 88 + i * 72
+        w.append(rect(1112, y + 3, 18, 18, rgb, name=f"Swatch_{k}"))
+        w.append(label(f"{name} ({v['unit']})", 1136, y, 254, 24, 13, True, rgb))
+        w.append(update(v["now"][k], 1112, y + 26, 278, 36, 18, True, fmt=fmt, prec=prec, name=f"Now_{k}"))
+    w.append(label(large_view_note(view), 1112, 340 if "extra" in v else 392, 278, 110, 11, False, MUTED,
+                   wrap=True, valign=0))
+    if "extra" in v:
+        w.extend(v["extra"]())
+    return _display(f"Genesis Panopticon - {v['title']}", LARGE_W, LARGE_H, w)
+
+
+def build_pressures_large() -> str:
+    return build_large("Pressures")
+
+
 def build() -> str:
     _n[0] = 0
     w = [rect(0, 0, W, H, WHITE, name="Page")]
     for part in (header, magnet_space, fridge_space, shells_space, lab_space, insert_cartoon, nmr,
                  holeburning, sc_magnet, microwaves, epr, slowsweep):
         w.extend(part())
-    body = "\n  ".join(w)
-    return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
-            f"<!-- Generated by tools/make_panopticon.py: edit the generator, not this file. -->\n"
-            f'<display version="2.0.0">\n'
-            f"  <name>Genesis Panopticon</name>\n  <width>{W}</width>\n  <height>{H}</height>\n"
-            f"  <background_color>{col(WHITE)}</background_color>\n  {body}\n</display>\n")
+    return _display("Genesis Panopticon", W, H, w)
 
 
 def main():
-    OUT.write_text(build(), encoding="utf-8", newline="\n")
-    print(f"wrote {OUT}")
+    outputs = [(OUT, build())] + [(v["path"], build_large(k)) for k, v in LARGE_VIEWS.items()]
+    for path, text in outputs:
+        path.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {path}")
 
 
 if __name__ == "__main__":

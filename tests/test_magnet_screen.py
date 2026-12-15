@@ -64,20 +64,38 @@ def test_magnet_pvs_on_both_screens_are_served():
     assert {s["pv"] for s in groups["MAGNET"]["sources"].values()} <= served
 
 
-def test_switch_commands_ask_first_and_ramp_and_hold_never_do():
+def test_which_commands_ask_first():
+    # Ells (2026-12-14): RAMP, HOLD, TO ZERO, heater ON and heater OFF act at
+    # once; MATCH asks only when the supply and the persistent current differ;
+    # the outage button and the chart's Clear still ask; Mode and R24 do not
     root = ET.parse(BOB).getroot()
     buttons = {}
     for w in root.iter("widget"):
         for a in w.iter("action"):
             if a.get("type") == "write_pv":
-                buttons[a.findtext("pv_name").removeprefix("ca://UNH:GEN:MAG:")] = w
-    assert set(buttons) == {"RAMP", "HOLD", "HEATER_ON_CMD", "HEATER_OFF_CMD", "MATCH", "OUTAGE",
-                            "CAL_CLEAR", "CAL_FIT"}         # + the fringe chart (2026-11-06)
-    for name, w in buttons.items():
-        asks = w.findtext("show_confirm_dialog") == "true"
-        assert asks == (name not in ("RAMP", "HOLD", "CAL_FIT")), name
+                buttons.setdefault(a.findtext("pv_name").removeprefix("ca://UNH:GEN:MAG:"), []).append(w)
+    assert set(buttons) == {"RAMP", "TO_ZERO", "HOLD", "HEATER_ON_CMD", "HEATER_OFF_CMD", "MATCH",
+                            "OUTAGE", "CAL_CLEAR", "CAL_FIT"}   # + the fringe chart (2026-11-06)
+    asks = lambda w: w.findtext("show_confirm_dialog") == "true"   # noqa: E731
+    for name, ws in buttons.items():
+        if name != "MATCH":
+            assert len(ws) == 1 and asks(ws[0]) == (name in ("OUTAGE", "CAL_CLEAR")), name
+    # MATCH: two buttons in one place, the asking one shown unless already matched
+    by_name = {w.findtext("name"): w for w in buttons["MATCH"]}
+    loud, quiet = by_name["MatchButton"], by_name["MatchButtonMatched"]
+    assert asks(loud) and not asks(quiet)
+    assert [loud.findtext(k) for k in "xy"] == [quiet.findtext(k) for k in "xy"]
+    assert loud.findtext("visible") == "true" and quiet.findtext("visible") == "false"
+    for w, shows in ((loud, "false"), (quiet, "true")):
+        rule = w.find("rules/rule")
+        assert rule.findtext("pv_name") == "ca://UNH:GEN:MAG:CURRENT_DIFFERENCE"
+        assert rule.find("exp").get("bool_exp") == "pv0 <= 0.0005 && pv0 >= -0.0005"
+        assert rule.findtext("exp/value") == shows
+    for combo in ("ExpertMode", "IgnoreInductance"):
+        w = next(w for w in root.iter("widget") if w.findtext("name") == combo)
+        assert w.findtext("confirm") == "false", combo
     # the outage button is the big red one (review issue 19)
-    out = buttons["OUTAGE"]
+    out = buttons["OUTAGE"][0]
     assert int(out.findtext("width")) >= 400 and int(out.findtext("height")) >= 60
     assert out.find("background_color/color").get("red") == "200"
 
@@ -106,5 +124,40 @@ def test_three_linked_targets_and_the_fringe_chart():
     assert plot.findtext("x_axis/title") == "Magnet field (T)"
     assert plot.findtext("y_axes/y_axis/title") == "Fringe field (G)"
     xs = [t.findtext("x_pv") for t in plot.iter("trace")]
-    assert xs == ["ca://UNH:GEN:MAG:CAL_FIELD", "ca://UNH:GEN:MAG:CAL_LINE_FIELD"]
+    ys = [t.findtext("y_pv") for t in plot.iter("trace")]
+    # Elena Long (2026-12-09): the saved points blue, then the fit, then the
+    # live reading (the field and fringe a saved point takes) as a red point
+    # the same size, last so it is drawn over both
+    assert xs == ["ca://UNH:GEN:MAG:CAL_FIELD", "ca://UNH:GEN:MAG:CAL_LINE_FIELD",
+                  "=arrayOf(`ca://UNH:GEN:MAG:FIELD`)"]
+    assert ys == ["ca://UNH:GEN:MAG:CAL_FRINGE", "ca://UNH:GEN:MAG:CAL_LINE_FRINGE",
+                  "=arrayOf(`ca://UNH:GEN:MAG:FRINGE_FIELD_G`)"]
+    colours = [tuple(int(t.find("color/color").get(c)) for c in ("red", "green", "blue"))
+               for t in plot.iter("trace")]
+    points, now = colours[0], colours[2]
+    assert points[2] > 150 and points[0] < 50                    # blue
+    assert now[0] > 150 and now[1] < 80 and now[2] < 80          # red
+    sizes = [int(t.findtext("point_size")) for t in plot.iter("trace")]
+    assert sizes[2] == sizes[0]                                  # colour only, not size
+    assert plot.findtext("show_legend") == "false"               # no new label
     assert widgets["CalEquation"].findtext("pv_name") == "ca://UNH:GEN:MAG:CAL_EQUATION"
+
+
+def test_to_zero_sits_right_of_hold_and_expert_shows_in_amber():
+    # Ells (2026-12-14): a dedicated TO ZERO, to the right of HOLD
+    root = ET.parse(BOB).getroot()
+    named = {w.findtext("name"): w for w in root.iter("widget")}
+    ramp, hold, zero = (named[n] for n in ("RampButton", "HoldButton", "ToZeroButton"))
+    ys = {int(w.findtext("y")) for w in (ramp, hold, zero)}
+    xs = [int(w.findtext("x")) for w in (ramp, hold, zero)]
+    assert len(ys) == 1 and xs == sorted(xs)
+    for a, b in ((ramp, hold), (hold, zero)):
+        assert int(a.findtext("x")) + int(a.findtext("width")) < int(b.findtext("x"))
+    assert zero.findtext("text") == "TO ZERO (0 A)"
+    expert = named["ExpertBypass"]
+    assert expert.findtext("visible") == "false"
+    rule = expert.find("rules/rule")
+    assert rule.get("prop_id") == "visible" and rule.findtext("pv_name") == "ca://UNH:GEN:MAG:EXPERT"
+    text = BOB.read_text(encoding="utf-8")
+    assert "LHe floor: 20 in (Expert: 16 in)" not in text
+    assert "Ramps away from 0 A allowed" in text

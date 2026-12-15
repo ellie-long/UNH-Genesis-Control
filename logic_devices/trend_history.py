@@ -79,6 +79,43 @@ settings.yaml
             Pump_Torr: {pv: UNH:GEN:CRYO:VAC:Pump_PI, unit_pv: UNH:GEN:CRYO:VAC:Pump_Unit,
                         to: Torr, egu: Torr}
 
+Sums and a baseline
+-------------------
+A source with ``pvs`` (a list) is the sum of those PVs, times ``scale``: e.g.
+the boil-off heat, (Roots L + R flow) x 59.5 mW/slm.  It is NaN while any of
+them is.  It has a ``<KEY>_NOW`` read-back.  With ``baseline: true`` it also
+gets:
+
+    <GROUP>:<KEY>_BASE       aOut      the baseline (settable; NaN = none)
+    <GROUP>:<KEY>_SET_BASE   boolOut   write 1: baseline = the value now
+    <GROUP>:<KEY>_DELTA      aIn       value now - baseline
+    <GROUP>:<KEY>_BASE_LINE  waveform  the baseline at every sample (a line to
+                                       plot against TIME), NaN without one
+
+The baseline is a number in this IOC only: no instrument is written, and it
+is forgotten when the IOC restarts.
+
+Vapour-pressure temperature (Elena Long, 2026-12-10)
+----------------------------------------------------
+A source with ``vapor: {hi_torr, hi_kelvin, lo_kelvin}`` is the He-4 vapour
+temperature the Panopticon's readout shows: Manometer-Hi's above SWITCH_TORR
+(its pressure, hi_torr), Manometer-Lo's below, the other gauge's when the picked
+one has none (genesis_common.its90_helium.choose_vapor) -- live from the three
+monitors and, in the back-fill, from their archives sample by sample.  It sits
+on the fridge thermometry plots: where the thermometers meet it is the liquid.
+
+Restart cache (Elena Long, 2026-12-09)
+--------------------------------------
+Groups whose sources the cryo archiver does not record (the fitter's P/Q, the
+magnet supply) cannot be back-filled from its CSVs, so they used to start empty
+after a restart.  A group with ``restart_cache: true`` instead keeps its own
+window in ``<restart_cache_dir>/<GROUP>.npz``: rewritten in place every
+CACHE_PERIOD seconds (one window, ~50 kB a group, never growing) and loaded at
+start-up, samples older than the window dropped.  It is a display cache, not a
+record: the master archiver keeps the full record of those PVs.  A relative
+``restart_cache_dir`` lives under the Genesis data root; under simulated time
+(time_pv) the cache is neither read nor written.
+
 Units
 -----
 A source with ``unit_pv`` follows that text PV (e.g. the TPG 262's Pump_Unit)
@@ -90,6 +127,7 @@ unit is not shown.
 
 import csv
 import math
+import os
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -99,6 +137,7 @@ import numpy as np
 import yaml
 from softioc import builder
 
+from genesis_common.its90_helium import SWITCH_TORR, choose_vapor
 from genesis_common.upstream_base_device import BaseDevice
 
 #: longest array served (float32: 8 kB, under the 16 kB CA default)
@@ -106,6 +145,8 @@ MAX_POINTS = 2000
 TIME_UNITS = {"s": 1.0, "min": 60.0, "h": 3600.0}
 #: a sample further than this many intervals after the previous one starts a new line
 GAP_INTERVALS = 2.5
+#: seconds between rewrites of a restart-cached group's file
+CACHE_PERIOD = 60.0
 ARCHIVE_TIME_FORMATS = ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S")
 NAN = float("nan")
 #: reading in <unit> -> the shown unit (keys lower case)
@@ -235,6 +276,16 @@ def hold_at(row_t: np.ndarray, row_v: np.ndarray, grid: np.ndarray, max_hold: fl
     return out
 
 
+def vapor_column(hi_torr: np.ndarray, hi_kelvin: np.ndarray, lo_kelvin: np.ndarray) -> np.ndarray:
+    """choose_vapor, sample by sample: Manometer-Hi's temperature where its
+    pressure is above SWITCH_TORR, Manometer-Lo's elsewhere, the other one where
+    the picked one is NaN."""
+    above = np.nan_to_num(hi_torr, nan=-np.inf) > SWITCH_TORR
+    first = np.where(above, hi_kelvin, lo_kelvin)
+    second = np.where(above, lo_kelvin, hi_kelvin)
+    return np.where(np.isfinite(first), first, np.where(np.isfinite(second), second, np.nan))
+
+
 def archiver_archive_path(settings_file) -> Path | None:
     """archive_path of the archiver configured in ``settings_file`` (an archiver
     settings.yaml), or None if it cannot be read."""
@@ -256,6 +307,19 @@ def archiver_archive_path(settings_file) -> Path | None:
                 return Path(requested)
             return Path(legacy_archive_path(requested))
     return None
+
+
+def resolve_cache_dir(requested) -> Path:
+    """The restart cache's folder: an absolute path as given, a relative one under
+    the Genesis data root (archive/data_paths.py), like the archiver's paths."""
+    path = Path(requested)
+    if path.is_absolute():
+        return path
+    try:
+        from archive.data_paths import data_root
+    except ImportError:
+        return path
+    return data_root() / path
 
 
 # ---------------------------------------------------------------- the buffers
@@ -299,11 +363,24 @@ class RingBuffer:
 @dataclass
 class Source:
     key: str                    # record name inside the group, e.g. M1_TI
-    pv: str
+    pv: str                     # the source PV (for a sum: its parts joined by ' + ')
     scale: float = 1.0
     egu: str = ''
     unit_pv: str = ''           # text PV naming the source's unit (converted to ``to``)
     to: str = ''
+    parts: tuple = ()           # a sum: these PVs added, then times scale
+    baseline: bool = False      # serve a settable baseline and the change from it
+    vapor: bool = False         # parts are (hi_torr, hi_kelvin, lo_kelvin): choose_vapor, not a sum
+
+    @property
+    def monitored(self) -> tuple:
+        """The PVs this source reads."""
+        return self.parts or (self.pv,)
+
+    @property
+    def has_now(self) -> bool:
+        """Does it serve a <KEY>_NOW read-back?"""
+        return bool(self.unit_pv or self.parts)
 
 
 @dataclass
@@ -324,6 +401,10 @@ class Group:
     #: mark a late sample with a NaN gap (off under simulated time, where each
     #: tick may jump many intervals)
     mark_gaps: bool = True
+    part_raw: dict = field(default_factory=dict)     # a sum's latest value per part
+    base: dict = field(default_factory=dict)         # baselines (sources with baseline)
+    #: keep this group's window in a small file across restarts (not in the cryo archive)
+    restart_cache: bool = False
 
     def __post_init__(self):
         if self.time_unit not in TIME_UNITS:
@@ -339,16 +420,45 @@ class Group:
         self.latest = {s.key: NAN for s in self.sources}
         self.raw = {s.key: NAN for s in self.sources}
         self.factor = {s.key: (NAN if s.unit_pv else 1.0) for s in self.sources}
+        self.part_raw = {s.key: [NAN] * len(s.parts) for s in self.sources if s.parts}
+        self.base = {s.key: NAN for s in self.sources if s.baseline}
 
     @property
     def unit_seconds(self) -> float:
         return TIME_UNITS[self.time_unit]
 
-    def update(self, key: str, value) -> None:
-        """A monitor update (or disconnect) of one source."""
+    def update(self, key: str, value, part: int | None = None) -> None:
+        """A monitor update (or disconnect) of one source (of a sum: of its part ``part``)."""
         src = next(s for s in self.sources if s.key == key)
+        if src.parts:
+            self.part_raw[key][part] = to_float(value)
+            self._sum(src)
+            return
         self.raw[key] = to_float(value) * src.scale
         self.latest[key] = self.raw[key] * self.factor[key]
+
+    def _sum(self, src) -> None:
+        """A sum's value from its parts' latest values: NaN while any part is.
+        A vapour source: the temperature choose_vapor picks from its parts."""
+        values = self.part_raw[src.key]
+        if src.vapor:
+            total = choose_vapor(*values)[0] * src.scale
+        else:
+            total = sum(values) * src.scale if all(math.isfinite(v) for v in values) else NAN
+        self.raw[src.key] = self.latest[src.key] = total
+
+    def set_base(self, key: str, value) -> None:
+        """Set a baseline (NaN or None clears it)."""
+        self.base[key] = to_float(value)
+
+    def set_base_now(self, key: str) -> float:
+        """Baseline = the latest value; returns it."""
+        self.base[key] = self.latest[key]
+        return self.base[key]
+
+    def delta(self, key: str) -> float:
+        """Latest value minus the baseline (NaN without one)."""
+        return self.latest[key] - self.base[key]
 
     def set_unit(self, unit_pv: str, unit) -> None:
         """The unit PV ``unit_pv`` now reads ``unit``: re-convert its sources."""
@@ -387,6 +497,16 @@ class Group:
         grid = now - self.interval * np.arange(n, 0, -1, dtype=float)
         columns = []
         for s in self.sources:
+            if s.parts:
+                held = []
+                for i, pv in enumerate(s.parts):
+                    row_t, row_v = read_archive(archive_path, pv, now - self.window - max_hold, now)
+                    held.append(hold_at(row_t, row_v, grid, max_hold))
+                    if len(row_v) and not math.isnan(row_v[-1]) and now - row_t[-1] <= max_hold:
+                        self.part_raw[s.key][i] = row_v[-1]     # until the monitor's first update
+                columns.append((vapor_column(*held) if s.vapor else np.sum(held, axis=0)) * s.scale)
+                self._sum(s)
+                continue
             row_t, row_v = read_archive(archive_path, s.pv, now - self.window - max_hold, now)
             factor = np.ones(len(grid))
             last_factor = 1.0
@@ -409,6 +529,41 @@ class Group:
         for i in range(have[0], n):
             self.buffer.append(float(grid[i]), values[:, i])
         return n - int(have[0])
+
+    # ------------------------------------------------------------ restart cache
+    def save_cache(self, path) -> None:
+        """Write this group's buffer to ``path`` (.npz), replacing the previous copy
+        atomically: one window, never more."""
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        t, v = self.buffer.ordered()
+        tmp = path.with_name(path.name + '.part')
+        with open(tmp, 'wb') as fh:
+            np.savez(fh, times=np.asarray(t, dtype=float), values=np.asarray(v, dtype=np.float32),
+                     keys=np.asarray([s.key for s in self.sources]),
+                     window=self.window, interval=self.interval)
+        os.replace(tmp, path)
+
+    def load_cache(self, path, now: float) -> int:
+        """Samples from ``path`` within the window before ``now``, if the file has
+        these sources; returns the number loaded.  A missing or foreign file loads
+        nothing.  The time since the last cached sample shows as a gap."""
+        try:
+            with np.load(path, allow_pickle=False) as z:
+                keys = [str(k) for k in z['keys']]
+                times, values = np.asarray(z['times'], float), np.asarray(z['values'], float)
+        except (OSError, KeyError, ValueError):
+            return 0
+        if keys != [s.key for s in self.sources] or values.shape != (len(keys), times.size):
+            return 0
+        keep = np.flatnonzero((times > now - self.window) & (times <= now))
+        for i in keep:
+            self.buffer.append(float(times[i]), values[:, i])
+        return int(keep.size)
+
+    def base_line(self, key: str) -> np.ndarray:
+        """The baseline at every sample slot (float32, NaN without one)."""
+        return np.full(self.buffer.capacity, self.base[key], dtype=np.float32)
 
     def arrays(self, t_ref: float) -> tuple[np.ndarray, list]:
         """(TIME, [values per source]) as float32 arrays of the buffer's full
@@ -433,7 +588,8 @@ class Group:
 
 def parse_groups(settings: dict) -> list:
     """Groups from the settings: defaults window/interval/time_unit, per-group
-    overrides; a source is 'KEY: PV' or 'KEY: {pv, scale, egu, unit_pv, to}'."""
+    overrides; a source is 'KEY: PV', 'KEY: {pv, scale, egu, unit_pv, to}' or
+    a sum, 'KEY: {pvs: [PV, ...], scale, egu, baseline}'."""
     window = float(settings.get('window', 21600))
     interval = float(settings.get('interval', 12))
     unit = settings.get('time_unit', 'min')
@@ -442,19 +598,35 @@ def parse_groups(settings: dict) -> list:
         spec = spec or {}
         sources = []
         for key, src in (spec.get('sources') or {}).items():
+            if isinstance(src, dict) and src.get('vapor'):
+                v = src['vapor']
+                parts = tuple(str(v[k]) for k in ('hi_torr', 'hi_kelvin', 'lo_kelvin'))
+                if src.get('pv') or src.get('pvs') or src.get('unit_pv') or src.get('baseline'):
+                    raise ValueError(f"trend history {name}:{key}: a vapour source takes only vapor, scale, egu")
+                sources.append(Source(str(key), 'vapour T of ' + ', '.join(parts),
+                                      float(src.get('scale', 1.0)), str(src.get('egu', '')),
+                                      parts=parts, vapor=True))
+                continue
             if isinstance(src, dict):
                 if bool(src.get('unit_pv')) != bool(src.get('to')):
                     raise ValueError(f"trend history {name}:{key}: unit_pv and to go together")
-                sources.append(Source(str(key), str(src['pv']), float(src.get('scale', 1.0)),
+                parts = tuple(str(p) for p in (src.get('pvs') or ()))
+                if parts and (src.get('pv') or src.get('unit_pv')):
+                    raise ValueError(f"trend history {name}:{key}: a sum (pvs) takes no pv or unit_pv")
+                if src.get('baseline') and not parts:
+                    raise ValueError(f"trend history {name}:{key}: baseline is for sums (pvs)")
+                sources.append(Source(str(key), ' + '.join(parts) if parts else str(src['pv']),
+                                      float(src.get('scale', 1.0)),
                                       str(src.get('egu', '')), str(src.get('unit_pv') or ''),
-                                      str(src.get('to') or '')))
+                                      str(src.get('to') or ''), parts, bool(src.get('baseline'))))
             else:
                 sources.append(Source(str(key), str(src)))
         if not sources:
             raise ValueError(f"trend history group {name} has no sources")
         groups.append(Group(str(name), sources, float(spec.get('window', window)),
                             float(spec.get('interval', interval)), spec.get('time_unit', unit),
-                            positive_only=bool(spec.get('positive_only', False))))
+                            positive_only=bool(spec.get('positive_only', False)),
+                            restart_cache=bool(spec.get('restart_cache', False))))
     return groups
 
 
@@ -466,8 +638,17 @@ def published_pvs(prefix: str, settings: dict) -> dict:
         out[f"{prefix}:{g.name}:TIME"] = None
         out[f"{prefix}:{g.name}:T_REF"] = None
         out.update({f"{prefix}:{g.name}:{s.key}": s.pv for s in g.sources})
-        out.update({f"{prefix}:{g.name}:{s.key}_NOW": s.pv for s in g.sources if s.unit_pv})
+        out.update({f"{prefix}:{g.name}:{s.key}_NOW": s.pv for s in g.sources if s.has_now})
+        for s in g.sources:
+            if s.baseline:
+                out.update({f"{prefix}:{g.name}:{s.key}_{r}": None
+                            for r in ('BASE', 'SET_BASE', 'DELTA', 'BASE_LINE')})
     return out
+
+
+def monitored_pvs(groups) -> set:
+    """Every source PV the groups read (a sum's parts counted once each)."""
+    return {pv for g in groups for s in g.sources for pv in s.monitored}
 
 
 # --------------------------------------------------------------------- device
@@ -497,9 +678,16 @@ class Device(BaseDevice):
         self.connected = set()
         self._started = False
         self.backfilled = 0
+        #: restart cache of the groups with restart_cache (never under simulated time)
+        self.cache_dir = None
+        if settings.get('restart_cache_dir') and not self.time_pv:
+            self.cache_dir = resolve_cache_dir(settings['restart_cache_dir'])
+        self._cache_saved = -math.inf
         super().__init__(device_name, settings)
         if settings.get('backfill', True) and self.archive_path is not None and not self.time_pv:
             self.backfill()
+        elif self.cache_dir is not None:
+            self.load_caches()
 
     def _create_pvs(self):
         self.pvs['Hist_Status'] = builder.mbbIn('Hist_Status', 'Starting', 'Running', 'Error')
@@ -519,14 +707,46 @@ class Device(BaseDevice):
                 self.pvs[f'{g.name}:{s.key}'] = builder.WaveformIn(
                     f'{g.name}:{s.key}', initial_value=col, EGU=s.egu[:15],
                     DESC=f'History of {s.pv}'[:40])
-                if s.unit_pv:
+                if s.has_now:
                     self.pvs[f'{g.name}:{s.key}_NOW'] = builder.aIn(
                         f'{g.name}:{s.key}_NOW', initial_value=NAN, EGU=s.egu[:15], PREC=4,
-                        DESC=f'{s.pv} in {s.to}'[:40])
+                        DESC=(f'{s.pv} in {s.to}' if s.unit_pv else f'{s.key} now')[:40])
+                if s.baseline:
+                    self._create_baseline_pvs(g, s)
         self.pvs['Hist_Status'].set(0)
-        self.pvs['Hist_Sources'].set(sum(len(g.sources) for g in self.groups))
+        self.pvs['Hist_Sources'].set(len(monitored_pvs(self.groups)))
         self.pvs['Hist_Connected'].set(0)
         self.pvs['Hist_Backfilled'].set(0)
+
+    def _create_baseline_pvs(self, g, s):
+        name = f'{g.name}:{s.key}'
+
+        def set_base(value):
+            g.set_base(s.key, value)
+            self.publish_base(g, s)
+
+        def set_base_now(value):
+            if value:
+                self.pvs[f'{name}_BASE'].set(g.set_base_now(s.key), process=False)
+                self.publish_base(g, s)
+
+        self.pvs[f'{name}_BASE'] = builder.aOut(
+            f'{name}_BASE', initial_value=NAN, EGU=s.egu[:15], PREC=1,
+            DESC=f'{s.key} baseline'[:40], on_update=set_base)
+        self.pvs[f'{name}_SET_BASE'] = builder.boolOut(
+            f'{name}_SET_BASE', ZNAM='', ONAM='Set', always_update=True,
+            DESC=f'{s.key} baseline = now'[:40], on_update=set_base_now)
+        self.pvs[f'{name}_DELTA'] = builder.aIn(
+            f'{name}_DELTA', initial_value=NAN, EGU=s.egu[:15], PREC=1,
+            DESC=f'{s.key} now - baseline'[:40])
+        self.pvs[f'{name}_BASE_LINE'] = builder.WaveformIn(
+            f'{name}_BASE_LINE', initial_value=g.base_line(s.key), EGU=s.egu[:15],
+            DESC=f'{s.key} baseline, per sample'[:40])
+
+    def publish_base(self, group, source):
+        name = f'{group.name}:{source.key}'
+        self.pvs[f'{name}_DELTA'].set(group.delta(source.key))
+        self.pvs[f'{name}_BASE_LINE'].set(group.base_line(source.key))
 
     def _create_connection(self):
         """No instrument: the sources are monitored over Channel Access."""
@@ -538,25 +758,62 @@ class Device(BaseDevice):
         total = 0
         for g in self.groups:
             try:
-                total += g.backfill(self.archive_path, now, self.max_hold)
+                if g.restart_cache:
+                    total += self._load_cache(g, now)       # not in the archive: its own cache
+                else:
+                    total += g.backfill(self.archive_path, now, self.max_hold)
             except Exception as e:  # noqa: BLE001 - a bad archive must not stop the IOC
                 print(f"Trend history: back-fill of {g.name} failed: {e}")
             g.next_due = now                                    # first live sample at once
             self.publish(g, now)
         self.backfilled = total
         self.pvs['Hist_Backfilled'].set(total)
-        print(f"Trend history: back-filled {total} samples from {self.archive_path}")
+        print(f"Trend history: back-filled {total} samples from {self.archive_path}"
+              + (f" and the restart cache {self.cache_dir}" if self.cache_dir else ""))
+
+    def load_caches(self):
+        """Only the restart caches (back-fill off)."""
+        now = self.clock()
+        total = 0
+        for g in self.groups:
+            if g.restart_cache:
+                try:
+                    total += self._load_cache(g, now)
+                except Exception as e:  # noqa: BLE001
+                    print(f"Trend history: restart cache of {g.name} not loaded: {e}")
+                g.next_due = now
+                self.publish(g, now)
+        self.backfilled = total
+        self.pvs['Hist_Backfilled'].set(total)
+
+    def _load_cache(self, group, now) -> int:
+        if self.cache_dir is None:
+            return 0
+        return group.load_cache(self.cache_dir / f'{group.name}.npz', now)
+
+    def save_caches(self, now) -> None:
+        """Rewrite the restart-cached groups' files, every CACHE_PERIOD seconds."""
+        if self.cache_dir is None or now - self._cache_saved < CACHE_PERIOD:
+            return
+        self._cache_saved = now
+        for g in self.groups:
+            if g.restart_cache:
+                try:
+                    g.save_cache(self.cache_dir / f'{g.name}.npz')
+                except Exception as e:  # noqa: BLE001 - the plots must keep running
+                    print(f"Trend history: restart cache of {g.name} not saved: {e}")
 
     # ------------------------------------------------------------- monitors
     def _start_monitors(self):
         import aioca
         for g in self.groups:
             for s in g.sources:
-                try:
-                    self.monitors.append(aioca.camonitor(
-                        s.pv, self._callback(g, s), notify_disconnect=True))
-                except Exception as e:  # noqa: BLE001
-                    print(f"Trend history: cannot monitor {s.pv}: {e}")
+                for i, pv in enumerate(s.monitored):
+                    try:
+                        self.monitors.append(aioca.camonitor(
+                            pv, self._callback(g, s, i if s.parts else None, pv), notify_disconnect=True))
+                    except Exception as e:  # noqa: BLE001
+                        print(f"Trend history: cannot monitor {pv}: {e}")
         if self.time_pv:
             try:
                 self.monitors.append(aioca.camonitor(self.time_pv, self._time_callback))
@@ -569,13 +826,13 @@ class Device(BaseDevice):
             except Exception as e:  # noqa: BLE001
                 print(f"Trend history: cannot monitor {unit_pv}: {e}")
         self._started = True
-        print(f"Trend history: monitoring {sum(len(g.sources) for g in self.groups)} PVs")
+        print(f"Trend history: monitoring {len(monitored_pvs(self.groups))} PVs")
 
-    def _callback(self, group, source):
+    def _callback(self, group, source, part=None, pv=None):
         def callback(value):
-            group.update(source.key, value)
+            group.update(source.key, value, part)
             ok = getattr(value, 'ok', True) is not False
-            (self.connected.add if ok else self.connected.discard)(source.pv)
+            (self.connected.add if ok else self.connected.discard)(pv or source.pv)
         return callback
 
     def _time_callback(self, value):
@@ -590,14 +847,18 @@ class Device(BaseDevice):
     # ----------------------------------------------------------------- loop
     def publish_now(self, group):
         for s in group.sources:
-            if s.unit_pv:
+            if s.has_now:
                 self.pvs[f'{group.name}:{s.key}_NOW'].set(group.latest[s.key])
+            if s.baseline:
+                self.pvs[f'{group.name}:{s.key}_DELTA'].set(group.delta(s.key))
 
     def publish(self, group, t_ref):
         rel, cols = group.arrays(t_ref)
         self.pvs[f'{group.name}:TIME'].set(rel)
         for s, col in zip(group.sources, cols):
             self.pvs[f'{group.name}:{s.key}'].set(col)
+            if s.baseline:
+                self.pvs[f'{group.name}:{s.key}_BASE_LINE'].set(group.base_line(s.key))
         self.pvs[f'{group.name}:T_REF'].set(t_ref)
 
     async def do_reads(self):
@@ -613,6 +874,7 @@ class Device(BaseDevice):
                     g.sample(now)
                     self.publish(g, now)
                 self.publish_now(g)
+            self.save_caches(now)
             self.pvs['Hist_Connected'].set(len(self.connected))
             self.pvs['Hist_Status'].set(1)
             return True

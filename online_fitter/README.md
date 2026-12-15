@@ -83,6 +83,37 @@ verified, the first-attempt fast fit gives P≈21% vs the offline 23–24% with 
 Constants yet (previously it railed because the preset's field-specific `omegD` was wrong).
 Run **Update Constants** to refine everything for the current field/tune.
 
+### Signal either way up; negative P at Update Constants (2026-12-09)
+
+The JLab PyNMR's line comes out upside down compared with the LabVIEW DAQ's (every voltage
+×−1). The vendored full fit bounds `scale` to [0, 0.02], so a flipped line could only be fitted
+by pinning the phase at its ±125° bound. On the recorded 2026-06-17 day multiplied by −1,
+Update Constants read the P ≈ +47% plateau as −8.9%, and the line fits read it as about +6%.
+
+- `scale` may now be **negative** (same magnitude bound, `engine._fitter_spec_wide_r`). Its
+  sign is the signal's polarity: Update Constants fits it, and every per-line fit holds it.
+  The area CC (= P / area) comes out negative for a flipped line, and the hole-burn and
+  frequency-hop fits use `scale` linearly, so nothing else changes.
+- Update Constants starts the full fit from **every** sign combination, (scale ±) × (r at
+  P = ±20%), and keeps the lowest residual sum of squares (`engine.full_fit_both_ways`).
+  Before this, a *negatively* polarized plateau (P = −47%) calibrated as +8.6% with `scale`
+  stuck at its bound, whichever way up the line was.
+- If the PyNMR's phase setting is changed, re-run Update Constants: the line fits keep the
+  scale's sign from the last one.
+
+Checked on the recorded 2026-06-17 day, as recorded and ×−1 (identical results), and on
+model lines at P = ±40% received both ways up (`tests/test_fitter_signal_polarity.py`).
+
+### The calibration survives a restart (2026-12-09)
+
+With `--constants-dir DIR` (passed by `start_cooldown/start.sh` and
+`scripts/start_ssrf_physical.sh`: `<Genesis data root>/archive/events/ssrf/fitter_constants`),
+every successful Update Constants writes one small JSON file (`constants_store.py`: the full-fit
+parameters, CC, the averaged line, ~10–20 kB). Files are never overwritten or deleted. At
+start the fitter reloads the **newest file for its material**, and the fitter screen's warning
+line says which. Simulated and test fitters leave the option off, so they never read or
+write the lab's calibration.
+
 ### ssRF / hole-burnt: r_eq comes from the line's Larmor region
 
 The hole-burnt fit reconstructs the burnt signal relative to an equilibrium reference —

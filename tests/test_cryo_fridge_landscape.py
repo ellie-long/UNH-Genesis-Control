@@ -4,8 +4,9 @@ from collections import Counter
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
+ROOT = Path(__file__).resolve().parents[1]
 GUI = (
-    Path(__file__).resolve().parents[1]
+    ROOT
     / "gui/genesis_cryo_fridge.bob"
 )
 
@@ -40,7 +41,7 @@ def test_fridge_landscape_canvas_and_inventory():
     assert Counter(w.get("type") for w in widgets) == {
         "label": 57,
         "textupdate": 52,
-        "databrowser": 1,
+        "xyplot": 1,
         "rectangle": 3,
         "action_button": 1,
     }
@@ -88,13 +89,44 @@ def test_fridge_temperature_columns_and_history():
                     )
                     assert w.findtext("pv_name") == expected_pv
 
-    plot = widgets["Trend"]
+    # the trend-history arrays, not a Data Browser, which started empty on
+    # every open (tools/cryo_history_trends.py; an operator's request,
+    # 2026-12-08)
+    plot = widgets["Trend_Fridge"]
 
-    assert plot.get("type") == "databrowser"
+    assert plot.get("type") == "xyplot"
     assert rect(plot) == (880, 114, 710, 600)
-    assert plot.findtext("file") == (
-        "genesis_cryo_fridge.plt"
+    # the thermometers, then the vapour-pressure temperature in black, drawn
+    # last so it shows over them (Elena Long, 2026-12-10)
+    assert [t.findtext("y_pv") for t in plot.iter("trace")] == [
+        f"ca://UNH:GEN:HIST:FRIDGE:F{i}_TI" for i in range(1, 12)
+    ] + ["ca://UNH:GEN:HIST:FRIDGE:VapT"]
+    last = list(plot.iter("trace"))[-1].find("color/color")
+    assert (last.get("red"), last.get("green"), last.get("blue")) == ("0", "0", "0")
+    assert "vapor" in plot.findtext("title")
+    assert {t.findtext("x_pv") for t in plot.iter("trace")} == {
+        "ca://UNH:GEN:HIST:FRIDGE:TIME"
+    }
+    assert plot.findtext("show_toolbar") == "true"
+
+
+def test_fridge_trend_is_the_generated_history_plot():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "cryo_history_trends", ROOT / "tools" / "cryo_history_trends.py"
     )
+    trends = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(trends)
+    text = (ROOT / "gui" / "genesis_cryo_fridge.bob").read_text(encoding="utf-8")
+    assert trends.fridge_trend().strip() in text, "run: python tools/cryo_history_trends.py"
+    # the history holds every thermometer the trend shows
+    import yaml
+    hist = yaml.safe_load((ROOT / "configs/target_physical/trend_history/settings.yaml")
+                          .read_text(encoding="utf-8"))["trend_history"]
+    sources = hist["groups"]["FRIDGE"]["sources"]
+    for s in trends.FRIDGE_SENSORS:
+        assert sources[f"{s}_TI"] == f"UNH:GEN:CRYO:FRIDGE:{s}_TI"
+    assert hist.get("backfill") is True and hist["window"] >= trends.FRIDGE_TREND_SPAN * 60
 
 
 def test_fridge_status_lhe_and_navigation():

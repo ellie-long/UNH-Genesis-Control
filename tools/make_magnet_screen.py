@@ -21,6 +21,8 @@ import importlib.util
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "gui" / "genesis_magnet.bob"
 W, H = 1400, 860
@@ -34,6 +36,7 @@ CRYO = "UNH:GEN:CRYO"
 RED = (200, 30, 30)
 RED_LIGHT = (245, 205, 205)
 AMBER_LIGHT = (255, 235, 200)
+BLUE_LIGHT = (205, 225, 250)
 GREEN_LIGHT = (215, 240, 215)
 
 
@@ -75,12 +78,38 @@ def fld(caption, pv, x, y, w, size=11, prec=None, fmt=None, bold=True):
     return pan.field(caption, pv, x, y, w, size, prec=prec, fmt=fmt, bold=bold)
 
 
+#: the IOC's h1_match_tolerance, read from its settings so the two never differ
+MATCH_TOLERANCE_A = float(yaml.safe_load(
+    (ROOT / "configs/magnet_physical/ips120/settings.yaml").read_text(encoding="utf-8")
+)["ips120"]["h1_match_tolerance"])
+
+
+def shown_when(xml, pv, bool_exp, default):
+    """A widget visible by default ``default``, flipped while ``bool_exp`` (on pv0) holds.
+    With the PV disconnected the rule does not fire: the default stands."""
+    rule = (f'<rules><rule name="shown" prop_id="visible" out_exp="false">'
+            f'<exp bool_exp="{escape(bool_exp)}"><value>{str(not default).lower()}</value></exp>'
+            f"<pv_name>ca://{pv}</pv_name></rule></rules>")
+    return xml.replace("</widget>", f"<visible>{str(default).lower()}</visible>{rule}</widget>")
+
+
+def match_buttons(x, y, w, h):
+    matched = f"pv0 <= {MATCH_TOLERANCE_A} && pv0 >= -{MATCH_TOLERANCE_A}"
+    asks = command("Match supply to magnet", f"{MAG}:MATCH", x, y, w, h,
+                   confirm="The supply and the persistent current differ: bring the supply to "
+                           "the persistent current (switch closed)?", name="MatchButton")
+    quiet = command("Match supply to magnet", f"{MAG}:MATCH", x, y, w, h, name="MatchButtonMatched")
+    diff = f"{MAG}:CURRENT_DIFFERENCE"
+    return [shown_when(asks, diff, matched, True),       # differs (or unknown): asks
+            shown_when(quiet, diff, matched, False)]     # already matched: no pop-up
+
+
 # ------------------------------------------------------------------ panels
 def header():
     w = [pan.rect(0, 0, W, 44, pan.NAVY_DARK, name="Header"),
          pan.label("UNH Genesis - Magnet (IPS120-10)", 14, 2, 520, 26, 18, True, pan.WHITE, name="Title"),
-         pan.label("AMI magnet power supply.  Moves need the cryogenics running (permit below).",
-                   15, 26, 620, 16, 9, False, pan.WHITE)]
+         pan.label("AMI magnet power supply.  Moves away from 0 A need the cryogenics (permit "
+                   "below); TO ZERO always works.", 15, 26, 660, 16, 9, False, pan.WHITE)]
     w.append(pan.label("Supply", 700, 4, 60, 16, 9, False, pan.WHITE))
     w.append(pan.led(f"{MAG}:COMM", 700, 21, 18))
     w.append(pan.update(f"{MAG}:COMM", 722, 19, 110, 22, 10, True))
@@ -140,7 +169,8 @@ def settings_card():
         w.append(fld(cap, f"{MAG}:{pv}", 18 + (i % 2) * 214, 594 + (i // 2) * 42, 200, 11, prec=prec))
     w.append(fld("Inductance check (38 +/- 0.3 H)", f"{MAG}:INDUCTANCE_CHECK", 18, 720, 200, 10))
     w.append(pan.label("R24 check", 232, 720, 200, 15, 9, False, pan.MUTED))
-    w.append(combo(f"{MAG}:IGNORE_INDUCTANCE", 232, 735, 200, name="IgnoreInductance"))
+    w.append(combo(f"{MAG}:IGNORE_INDUCTANCE", 232, 735, 200, name="IgnoreInductance",
+                   confirm=False))                      # Ells (2026-12-14): no pop-up
     w.append(fld("Last event", f"{MAG}:LAST_EVENT", 18, 768, 414, 10, bold=False))
     w.append(fld("Supply / communication", f"{MAG}:VERSION", 18, 810, 200, 10, bold=False))
     w.append(pan.update(f"{MAG}:ERROR", 232, 825, 200, 21, 10, False))
@@ -154,34 +184,43 @@ def ramp_card():
     # fills in the other two (the IOC converts)
     w.append(pan.label("Target current (A)", 466, 84, 142, 16, 9, False, pan.MUTED))
     w.append(entry(f"{MAG}:TARGET_CURRENT", 466, 100, 142, name="TargetCurrent",
-                   tooltip="0 to just under the software limit, to 0.1 mA (the IPS120's finest "
-                           "step); a 0.1 mA digit switches the supply to 0.1 mA steps"))
+                   tooltip="-65 to 65 A (negative reverses the field), to 0.1 mA (the IPS120's "
+                           "finest step); a 0.1 mA digit switches the supply to 0.1 mA steps; "
+                           "0 A runs TO ZERO"))
     w.append(pan.label("or target field (T)", 612, 84, 142, 16, 9, False, pan.MUTED))
     w.append(entry(f"{MAG}:TARGET_FIELD", 612, 100, 142, name="TargetField",
-                   tooltip="sets the target current by the field equation"))
+                   tooltip="sets the target current by the field equation; negative reverses "
+                           "the field; 0 T means 0 A"))
     nucleus = pan.update(f"{MAG}:TARGET_NUCLEUS", 758, 84, 148, 16, 9, False, fg=pan.MUTED,
                          name="TargetNucleus")
     w.append(nucleus.replace("</widget>", "<transparent>true</transparent></widget>"))
     w.append(entry(f"{MAG}:TARGET_NMR", 758, 100, 148, name="TargetNMR",
-                   tooltip="the target's NMR frequency: the deuteron, or the proton for NH3, "
-                           "as the target material on the Cryo Safety screen; sets the field "
-                           "and the current"))
+                   tooltip="the target's NMR frequency (from |B|): the deuteron, or the proton "
+                           "for NH3, as the target material on the Cryo Safety screen; sets the "
+                           "field and the current, keeping the magnet's present polarity; "
+                           "0 MHz means 0 A"))
     # Elena Long (2026-11-04): RAMP no longer asks (during field trims the
     # pop-up came up on every press); the IOC's checks, the 3 A/min cap and
     # HOLD are unchanged, and a change too small to send is reported in State
-    w.append(command("RAMP to target", f"{MAG}:RAMP", 466, 140, 200, 40,
+    w.append(command("RAMP to target", f"{MAG}:RAMP", 466, 140, 140, 40,
                      bg=AMBER_LIGHT, size=12, bold=True, name="RampButton"))
-    w.append(command("HOLD", f"{MAG}:HOLD", 680, 140, 200, 40, bg=RED_LIGHT, size=14, bold=True,
+    # Ells (2026-12-14): always ramps to 0 A, whatever the LHe level; no pop-up
+    # Ells (2026-12-14): TO ZERO to the right of HOLD
+    w.append(command("HOLD", f"{MAG}:HOLD", 614, 140, 140, 40, bg=RED_LIGHT, size=14, bold=True,
                      name="HoldButton"))
-    w.append(pan.label("RAMP and HOLD act at once (no pop-up).", 680, 184, 230, 16, 8, False, pan.MUTED))
+    w.append(command("TO ZERO (0 A)", f"{MAG}:TO_ZERO", 762, 140, 144, 40,
+                     bg=BLUE_LIGHT, size=12, bold=True, name="ToZeroButton"))
+    w.append(pan.label("RAMP, HOLD and TO ZERO act at once (no pop-up).  Moves toward 0 A never "
+                       "need the cryogenics permit.", 466, 182, 440, 28, 8, False, pan.MUTED,
+                       wrap=True))
     w.append(fld("State", f"{MAG}:STATE", 466, 212, 440, 12))
     w.append(fld("Operation", f"{MAG}:OPERATION", 466, 254, 214, 11, bold=False))
     w.append(pan.label("Busy", 690, 254, 60, 15, 9, False, pan.MUTED))
     w.append(pan.led(f"{MAG}:BUSY", 690, 274, 18))
     w.append(fld("Supply step", f"{MAG}:RESOLUTION", 740, 254, 166, 10, bold=False))
-    w.append(pan.label("3 A/min, never faster.  Smallest change 0.1 mA: a target with a 0.1 mA "
-                       "digit switches the supply to 0.1 mA steps first; finer is refused.  Ramps "
-                       "only in driven mode: from persistent, MATCH, then heater ON (H1), then RAMP.",
+    w.append(pan.label("3 A/min, never faster.  Smallest change 0.1 mA; finer is refused.  Ramps "
+                       "only in driven mode: from persistent, MATCH, heater ON (H1), then RAMP.  "
+                       "TO ZERO does the match and heater ON itself and stops any running operation.",
                        466, 300, 440, 46, 9, False, pan.MUTED, wrap=True))
     return w
 
@@ -195,16 +234,17 @@ def heater_card():
     w.append(pan.label("R20 verification", 664, 390, 240, 15, 9, False, pan.MUTED))
     w.append(pan.update(f"{MAG}:HEATER_CURRENT_STATE", 664, 406, 240, 26, 10, True,
                         name="HeaterVerify"))
+    # Ells (2026-12-14): heater ON acts at once (no pop-up); the IOC still
+    # matches the supply first and the supply's own H1 check still applies
     w.append(command("Heater ON (driven)", f"{MAG}:HEATER_ON_CMD", 466, 446, 214, 32,
-                     confirm="Open the superconducting switch (H1)? The supply is matched to the "
-                             "persistent current first; 20 s wait.", name="HeaterOnButton"))
+                     name="HeaterOnButton"))
+    # Ells (2026-12-14): heater OFF acts at once too
     w.append(command("Heater OFF (persistent)", f"{MAG}:HEATER_OFF_CMD", 690, 446, 214, 32,
-                     confirm="Close the superconducting switch and make the magnet persistent? "
-                             "20 s wait; the supply stays energized (this cool-down).",
                      name="HeaterOffButton"))
-    w.append(command("Match supply to magnet", f"{MAG}:MATCH", 466, 486, 214, 28,
-                     confirm="Bring the supply to the persistent current (switch closed)?",
-                     name="MatchButton"))
+    # Ells (2026-12-14): MATCH asks only when it would move the supply, i.e. when
+    # the supply and the persistent current differ by more than the H1 match
+    # tolerance; two buttons in one place, one shown at a time
+    w.extend(match_buttons(466, 486, 214, 28))
     w.append(pan.label("ON wait (20 s)", 690, 482, 100, 14, 8, False, pan.MUTED))
     w.append(progress(f"{MAG}:HEATER_PROGRESS", 790, 482, 114, 14, name="HeaterProgress"))
     w.append(pan.label("OFF wait (20 s)", 690, 500, 100, 14, 8, False, pan.MUTED))
@@ -218,20 +258,30 @@ def heater_card():
 def permit_card():
     x, y = 456, 562
     w = [pan.card("Cryogenics permit", x, y, 460, 290, "Permit")]
-    w.append(pan.label("Magnet moves allowed", 466, 594, 200, 15, 9, False, pan.MUTED))
+    w.append(pan.label("Ramps away from 0 A allowed", 466, 594, 240, 15, 9, False, pan.MUTED))
     w.append(pan.led(f"{MAG}:PERMIT", 466, 612, 22))
     w.append(pan.update(f"{MAG}:PERMIT", 494, 610, 140, 26, 12, True, name="PermitState"))
+    # Ells (2026-12-14): Expert bypasses every cryogenics interlock; say so in amber
+    expert = pan.label("EXPERT: cryo interlocks bypassed", 640, 610, 266, 26, 10, True, (0, 0, 0),
+                       bg=(255, 190, 60), align=1, name="ExpertBypass")
+    rule = (f'<rules><rule name="Expert on" prop_id="visible" out_exp="false">'
+            f'<exp bool_exp="pv0 == 1"><value>true</value></exp>'
+            f"<pv_name>ca://{MAG}:EXPERT</pv_name></rule></rules>")
+    w.append(expert.replace("</widget>", f"<visible>false</visible>{rule}</widget>"))
     w.append(fld("Reason", f"{MAG}:PERMIT_REASON", 466, 646, 440, 11))
     w.append(fld("Magnet LHe (AMI 135)", f"{MAG}:HELIUM_LEVEL", 466, 692, 140, 12, prec=1))
     w.append(fld("M4 (K)", f"{CRYO}:MAG:M4_TI", 616, 692, 140, 12, prec=3))
     w.append(fld("M5 (K)", f"{CRYO}:MAG:M5_TI", 766, 692, 140, 12, prec=3))
     w.append(fld("Shells vacuum (Torr)", f"{CRYO}:ION:Ion_PI", 466, 736, 200, 12, prec=2, fmt=2))
-    w.append(pan.label("LHe floor: 20 in (Expert: 16 in)", 680, 736, 226, 16, 9, False, pan.MUTED))
+    w.append(pan.label("LHe floor 20 in (away from 0 A); Expert bypasses every cryo interlock",
+                       680, 722, 226, 30, 8, False, pan.MUTED, wrap=True))
     w.append(pan.label("Mode", 680, 754, 60, 15, 9, False, pan.MUTED))
-    w.append(combo(f"{MAG}:EXPERT", 740, 752, 166, name="ExpertMode"))
+    w.append(combo(f"{MAG}:EXPERT", 740, 752, 166, name="ExpertMode",
+                   confirm=False))                      # Ells (2026-12-14): no pop-up
     w.append(pan.update(f"{MAG}:HELIUM_LOW_WARNING", 466, 790, 200, 24, 11, True, name="HeliumWarning"))
-    w.append(pan.label("HOLD, heater OFF and the outage button never need the permit or the "
-                       "inductance check.", 466, 818, 440, 30, 9, False, pan.MUTED, wrap=True))
+    w.append(pan.label("Moves toward 0 A, TO ZERO, HOLD, heater OFF and the outage button never "
+                       "need the permit; toward 0 A the inductance checks only warn.",
+                       466, 818, 440, 30, 9, False, pan.MUTED, wrap=True))
     return w
 
 
@@ -256,6 +306,10 @@ def outage_and_trend():
     return w
 
 
+#: the fringe chart's saved points (the live reading is red)
+FRINGE_BLUE = (0, 110, 210)
+
+
 def fringe_plot(x, y, w, h):
     """Magnet field (x) against the fringe gaussmeter (y): the chart's points
     and, after Fit, the fitted line (magnet_ioc/fringe_cal.py)."""
@@ -268,12 +322,20 @@ def fringe_plot(x, y, w, h):
                 f"<show_grid>true</show_grid>{fonts}<visible>true</visible></{tag}>")
 
     def trace(name, xs, ys, rgb, kind, point, size):
-        return (f"<trace><name>{name}</name><x_pv>ca://{MAG}:{xs}</x_pv><y_pv>ca://{MAG}:{ys}</y_pv>"
+        return (f"<trace><name>{name}</name><x_pv>{escape(xs)}</x_pv><y_pv>{escape(ys)}</y_pv>"
                 f"<axis>0</axis><trace_type>{kind}</trace_type><color>{pan.col(rgb)}</color>"
                 f"<line_width>2</line_width><point_type>{point}</point_type>"
                 f"<point_size>{size}</point_size><visible>true</visible></trace>")
-    traces = (trace("Points", "CAL_FIELD", "CAL_FRINGE", pan.NAVY, 0, 2, 4)
-              + trace("Fit", "CAL_LINE_FIELD", "CAL_LINE_FRINGE", (230, 110, 0), 1, 0, 1))
+
+    def now(pv):
+        """A live reading as a one-point array (Phoebus formula arrayOf)."""
+        return f"=arrayOf(`ca://{MAG}:{pv}`)"
+    # Elena Long (2026-12-09): the saved points in blue, the live reading
+    # (the same field and fringe a saved point takes) in red, the same size;
+    # later traces draw on top, so it is last, over the points and the fit.
+    traces = (trace("Points", f"ca://{MAG}:CAL_FIELD", f"ca://{MAG}:CAL_FRINGE", FRINGE_BLUE, 0, 2, 4)
+              + trace("Fit", f"ca://{MAG}:CAL_LINE_FIELD", f"ca://{MAG}:CAL_LINE_FRINGE", (230, 110, 0), 1, 0, 1)
+              + trace("Now", now("FIELD"), now("FRINGE_FIELD_G"), pan.RED, 0, 2, 4))
     return (f'<widget type="xyplot" version="3.0.0"><name>FringeCalibrationPlot</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
             f"<title>Fringe field vs magnet field</title>"

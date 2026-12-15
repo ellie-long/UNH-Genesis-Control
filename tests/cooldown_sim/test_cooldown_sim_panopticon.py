@@ -12,6 +12,7 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import pytest
 import yaml
 
 from cooldown_sim import phoebus, pvlist
@@ -19,6 +20,11 @@ from cooldown_sim.testing import softioc_stub
 
 ROOT = Path(__file__).resolve().parents[2]
 BOB = ROOT / "gui" / "genesis_panopticon.bob"
+LARGE = ROOT / "gui" / "genesis_panopticon_pressures.bob"
+FLOWS_LARGE = ROOT / "gui" / "genesis_panopticon_flows.bob"
+MAGNET_LEVEL_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_level.bob"
+MAGNET_T_LARGE = ROOT / "gui" / "genesis_panopticon_magnet_thermometry.bob"
+SHELLS_LARGE = ROOT / "gui" / "genesis_panopticon_shells_pressure.bob"
 HIST_SETTINGS = ROOT / "configs" / "target_physical" / "trend_history" / "settings.yaml"
 
 #: Genesis IOC profiles whose records the screen may show
@@ -112,7 +118,9 @@ def _by_name():
 
 
 def test_committed_screen_is_current():
-    assert BOB.read_text(encoding="utf-8") == _generator().build(), \
+    gen = _generator()
+    assert BOB.read_text(encoding="utf-8") == gen.build(), "regenerate: python tools/make_panopticon.py"
+    assert LARGE.read_text(encoding="utf-8") == gen.build_pressures_large(), \
         "regenerate: python tools/make_panopticon.py"
 
 
@@ -126,7 +134,8 @@ def test_screen_pvs_exist_and_links_resolve():
     # Roots total flow (L + R)
     names = re.findall(r"<(?:pv_name|x_pv|y_pv)>([^<]*)<", text)
     formula = re.compile(r"=`ca://UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM`\+`ca://UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM`")
-    odd = [n for n in names if not (n.startswith("ca://UNH:GEN:") or formula.fullmatch(n))]
+    # loc://: the NMR plot's average, this screen's own variables (2026-12-09)
+    odd = [n for n in names if not (n.startswith(("ca://UNH:GEN:", "loc://")) or formula.fullmatch(n))]
     assert names and not odd, odd
     assert sum(1 for n in names if n.startswith("=")) == 1
     # no fixed mbar -> Torr factor any more: the TPG's own unit is followed
@@ -139,11 +148,27 @@ def test_screen_pvs_exist_and_links_resolve():
         assert (BOB.parent / f).exists(), f
 
 
+#: the screen's only inputs (Elena Long, 2026-12-09): the NMR plot's sweep
+#: average, local display variables of this screen, never a PV of any IOC
+NMR_AVERAGE_INPUTS = {"NMR_Average": ("bool_button", "loc://nmrAvgOn$(DID)(0)"),
+                      "NMR_Average_N": ("textentry", "loc://nmrAvgN$(DID)(10)")}
+
+
 def test_screen_is_read_only():
+    """Read-only: the only inputs are the NMR plot's average, which write
+    local display variables, and no script writes a Channel Access PV."""
     root = ET.parse(BOB).getroot()
     inputs = {"textentry", "combo", "spinner", "slider", "scaledslider", "slide_button", "bool_button",
               "choice_button", "radio", "checkbox", "thumbwheel", "scrollbar"}
-    assert not [w.findtext("name") for w in root.iter("widget") if w.get("type") in inputs]
+    found = {w.findtext("name"): (w.get("type"), w.findtext("pv_name"))
+             for w in root.iter("widget") if w.get("type") in inputs}
+    assert found == NMR_AVERAGE_INPUTS
+    for script in root.iter("script"):
+        names = [pv.text for pv in script.iter("pv_name")]
+        written = {int(i) for i in re.findall(r"pvs\[(\d+)\]\.write", script.findtext("text"))}
+        written |= {int(i) for i in re.findall(r"_write\(pvs\[(\d+)\]", script.findtext("text"))}
+        assert all(names[i].startswith("loc://") for i in written), (names, written)
+        assert "writePV" not in script.findtext("text")
     actions = [a.get("type") for a in root.iter("action")]
     assert actions and set(actions) == {"open_display"}
     assert {a.findtext("target") for a in root.iter("action")} == {"tab"}
@@ -348,7 +373,11 @@ def test_magnet_space_baffles_solenoid_and_sensors():
 
     assert marker("M2")[3] == box("Magnet_Baffle_N1")[1]          # on the lowest neck baffle
     assert marker("M3")[3] == support[1]                          # on the support baffle
-    assert abs(inches((marker("M4")[1] + marker("M4")[3]) / 2) - top_in) <= 0.5      # solenoid top
+    # M4 on the coil's wrap in its upper quarter, a fifth of the way down; not
+    # on the blue rim at the top (July 2020 photos, Elena Long 2026-12-08)
+    m4_in = inches((marker("M4")[1] + marker("M4")[3]) / 2)
+    assert top_in - (top_in - bottom_in) / 4 < m4_in < top_in - 1.0, (m4_in, top_in, bottom_in)
+    assert abs(m4_in - (top_in - gen.M4_DOWN_COIL * (top_in - bottom_in))) <= 0.2
     assert abs(inches((marker("M5")[1] + marker("M5")[3]) / 2) - bottom_in) <= 0.5   # solenoid bottom
     assert marker("M1")[3] == box("Magnet_Baffle_N5")[1]          # on the highest neck baffle
     # the neck and its baffles to scale: as built 31.6, 33.5, 36.4, 40.4, 45.4"
@@ -373,8 +402,11 @@ def test_no_stray_labels_and_buttons_in_card_headers():
     text = BOB.read_text(encoding="utf-8")
     assert "S1-S3" not in text and "LHe / gas" not in text and "mbar" not in text
     widgets = _by_name()
-    # the Magnet Space card opens the magnet controller (Elena Long, 2026-11-04)
-    for card, bob in (("Magnet", "genesis_magnet.bob"), ("Fridge", "genesis_cryo_fridge.bob"),
+    # the magnet controller opens from the Superconducting Magnet card; the
+    # Magnet Space card's header has its large views instead (Elena Long,
+    # 2026-12-08; see test_large_views_open_from_their_card_headers)
+    assert "Card_Magnet_Link" not in widgets
+    for card, bob in (("SCMagnet", "genesis_magnet.bob"), ("Fridge", "genesis_cryo_fridge.bob"),
                       ("Microwaves", "genesis_microwave.bob")):
         btn, head = widgets[f"Card_{card}_Link"], widgets[f"Card_{card}_Header"]
         assert btn.findtext("actions/action/file") == bob
@@ -392,7 +424,11 @@ def test_every_plot_can_be_zoomed_and_nmr_shows_the_processed_signal():
     plots = [w for w in _widgets() if w.get("type") in ("stripchart", "xyplot")]
     assert plots and all(w.findtext("show_toolbar") == "true" for w in plots)
     nmr = _by_name()["NMR_Signal"]
-    assert [t.findtext("y_pv") for t in nmr.iter("trace")] == ["ca://UNH:GEN:SSRF:FIT:DATA"]
+    # the processed sweep, and the screen's own running average of it, shown
+    # while Average is on (Elena Long, 2026-12-09)
+    assert [t.findtext("y_pv") for t in nmr.iter("trace")] == ["ca://UNH:GEN:SSRF:FIT:DATA",
+                                                                "loc://nmrAvgData$(DID)<VDoubleArray>(0)"]
+    assert [t.findtext("visible") for t in nmr.iter("trace")] == ["true", "false"]
     # both axes autoscale by default (Elena Long, 2026-10-24)
     assert nmr.findtext("x_axis/autoscale") == "true"
     assert {a.findtext("autoscale") for a in nmr.iter("y_axis")} == {"true"}
@@ -586,6 +622,99 @@ def test_nmr_card_numbers_column_beside_stacked_plots():
     assert int(p_area.findtext("y")) == min(int(w.findtext("y")) for w in numbers)
 
 
+def test_nmr_average_controls_bottom_left_of_the_nmr_card():
+    """The Average button and the sweep-count box side by side, the fill bar
+    under both, in the NMR card's bottom-left corner below the numbers column
+    (Elena Long, 2026-12-09)."""
+    widgets = _by_name()
+    box = {k: _box(widgets[k]) for k in ("Card_NMR", "NMR_Average", "NMR_Average_N", "NMR_Average_Fill",
+                                         "NMR_Signal")}
+    cx, cy, cw, ch = box["Card_NMR"]
+    (bx, by, bw, bh), (nx, ny, nw, nh), (fx, fy, fw, fh) = (box["NMR_Average"], box["NMR_Average_N"],
+                                                            box["NMR_Average_Fill"])
+    assert widgets["NMR_Average_Fill"].get("type") == "progressbar"
+    assert widgets["NMR_Average_Fill"].findtext("pv_name") == "loc://nmrAvgFill$(DID)(0)"
+    assert (widgets["NMR_Average_Fill"].findtext("minimum"), widgets["NMR_Average_Fill"].findtext("maximum"))         == ("0.0", "100.0")
+    assert by == ny and bx + bw <= nx                        # button, then the box beside it
+    assert fy >= by + bh and fy >= ny + nh                   # the bar under both
+    assert fx <= bx and fx + fw >= nx + nw                   # and as wide as both
+    assert cx <= fx and fy + fh <= cy + ch                   # inside the card ...
+    assert nx + nw <= box["NMR_Signal"][0]                   # ... left of the plots
+    assert fy + fh >= cy + ch - 20                           # ... at its bottom
+    numbers_bottom = max(int(w.findtext("y")) + int(w.findtext("height")) for w in _widgets()
+                         if w.findtext("pv_name") == "ca://UNH:GEN:SSRF:FIT:LAST_TS")
+    assert by >= numbers_bottom
+
+
+def test_separator_flow_sits_inside_the_separator():
+    """Elena Long (2026-12-09): the separator flow in a white box with black
+    text inside the grey separator, whole slm, "Sep.Flow" above and "slm" below."""
+    widgets = _by_name()
+    sx, sy, sw, sh = _box(widgets["Shape_Separator"])
+    cap, val, unit = (widgets[n] for n in ("Separator_Flow_Caption", "Separator_Flow_Insert",
+                                           "Separator_Flow_Unit"))
+    for w in (cap, val, unit):
+        x, y, ww, hh = _box(w)
+        assert sx <= x and x + ww <= sx + sw and sy <= y and y + hh <= sy + sh
+    assert _box(cap)[1] + _box(cap)[3] <= _box(val)[1] <= _box(val)[1] + _box(val)[3] <= _box(unit)[1]
+    # the box: 75% size, centred on the separator (Elena Long, 2026-12-09)
+    vx, vy, vw, vh = _box(val)
+    assert abs((vx + vw / 2) - (sx + sw / 2)) <= 0.5 and abs((vy + vh / 2) - (sy + sh / 2)) <= 0.5
+    assert (vw, vh) == (round(0.75 * (sw - 6)), round(0.75 * 18))
+    # the number at full size (10 pt bold), centred both ways in the box
+    assert val.find("font/font").get("size") == "10.0" and val.find("font/font").get("style") == "BOLD"
+    assert (val.findtext("horizontal_alignment"), val.findtext("vertical_alignment")) == ("1", "1")
+    assert val.findtext("pv_name") == "ca://UNH:GEN:CRYO:FLOW:SEP:SepFlow_SLM"
+    assert val.findtext("precision") == "0" and val.findtext("show_units") == "false"
+    colour = lambda w, tag: tuple(int(w.find(f"{tag}/color").get(c)) for c in ("red", "green", "blue"))
+    assert colour(val, "background_color") == (255, 255, 255)
+    assert colour(val, "foreground_color") == (0, 0, 0)
+    assert (cap.findtext("text"), unit.findtext("text")) == ("Sep.Flow", "slm")
+    # drawn after the separator, and nothing drawn over them
+    order = [w.findtext("name") for w in _widgets()]
+    assert order.index("Separator_Flow_Caption") > order.index("Shape_Separator")
+    for name in ("Separator_Flow_Caption", "Separator_Flow_Insert", "Separator_Flow_Unit"):
+        a = _box(widgets[name])
+        for later in order[order.index(name) + 1:]:
+            if later.startswith("Separator_Flow_") or widgets[later].findtext("x") is None:
+                continue
+            b = _box(widgets[later])
+            assert not (a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3]
+                        and b[1] < a[1] + a[3]), (name, later)
+
+
+def test_thermometer_numbers_are_12pt_and_centred():
+    """Elena Long (2026-12-09): every thermometer readout by the insert drawing
+    (F1-F11, T1, T3, M1-M5) in 12 pt bold, centred both ways in its box."""
+    widgets = _by_name()
+    boxes = [n for n in widgets if re.fullmatch(r"Insert_(F\d+|T\d|M\d)", n)]
+    assert len(boxes) == len(FRIDGE_ORDER) + len(MAGNET_ORDER)
+    for name in boxes:
+        w = widgets[name]
+        font = w.find("font/font")
+        assert (font.get("size"), font.get("style")) == ("12.0", "BOLD"), name
+        assert (w.findtext("horizontal_alignment"), w.findtext("vertical_alignment")) == ("1", "1"), name
+        assert _box(w)[2:] == (50, 20), name                       # the boxes themselves unchanged
+
+
+def test_fridge_thermometry_shows_the_vapour_pressure_temperature():
+    """Elena Long (2026-12-10): the vapour-pressure temperature on the fridge
+    thermometry plot, black and drawn last, from the trend history (the
+    readout's Hi/Lo rule, back-filled from the archive)."""
+    plot = _by_name()["Trend_FridgeThermometry"]
+    traces = list(plot.iter("trace"))
+    assert traces[-1].findtext("y_pv") == "ca://UNH:GEN:HIST:FRIDGE:VapT"
+    c = traces[-1].find("color/color")
+    assert (c.get("red"), c.get("green"), c.get("blue")) == ("0", "0", "0")
+    assert "vapor" in plot.findtext("title")
+    sources = history_pvs()
+    assert all(pv in sources["UNH:GEN:HIST:FRIDGE:VapT"] for pv in (
+        "UNH:GEN:CRYO:CELL:Cell_PI", "UNH:GEN:CRYO:CELL:Cell_VapT", "UNH:GEN:CRYO:VAC:LOW:Mano_VapT"))
+    archived = set(pvlist.archiver_explicit_pvs(ROOT))
+    assert {"UNH:GEN:CRYO:CELL:Cell_PI", "UNH:GEN:CRYO:CELL:Cell_VapT",
+            "UNH:GEN:CRYO:VAC:LOW:Mano_VapT"} <= archived            # so it back-fills
+
+
 def test_elena_long_screen_choices_2026_10_24():
     """Elena Long (2026-10-24): a one-click way to the target material, no pink
     fridge shape or label, the fridge LHe trace blue like the magnet's, and
@@ -665,5 +794,145 @@ def test_fridge_plot_range_script_logic():
 
 def test_nmr_spectrum_is_a_line():
     nmr = _by_name()["NMR_Signal"]
-    (trace,) = nmr.iter("trace")
-    assert (trace.findtext("trace_type"), trace.findtext("point_type")) == ("1", "0")
+    for trace in nmr.iter("trace"):
+        assert (trace.findtext("trace_type"), trace.findtext("point_type")) == ("1", "0")
+
+
+def _box(w):
+    return tuple(int(w.findtext(k)) for k in ("x", "y", "width", "height"))
+
+
+#: the large views: header button -> (card, file, its plot, the Panopticon's plot)
+LARGE_VIEWS = {"Pressures": ("Fridge", LARGE, "Trend_FridgePressuresLarge", "Trend_FridgePressures"),
+               "Flows": ("Fridge", FLOWS_LARGE, "Trend_FlowsLarge", "Trend_Flows"),
+               "Level": ("Magnet", MAGNET_LEVEL_LARGE, "Trend_MagnetLevelLarge", "Trend_MagnetLevel"),
+               "Thermometry": ("Magnet", MAGNET_T_LARGE, "Trend_MagnetThermometryLarge",
+                               "Trend_MagnetThermometry"),
+               "Pressure": ("Shells", SHELLS_LARGE, "Trend_ShellsVacuumLarge", "Trend_ShellsVacuum")}
+
+
+def test_large_views_open_from_their_card_headers():
+    """Operator requests and Elena Long (2026-12-08): the small plots are hard
+    to read.  Fridge Space: Pressures, then Flows, right of Fridge.  Magnet
+    Space: Level, then Thermometry (no Magnet link: the magnet controller is
+    on the Superconducting Magnet card).  Shells Space: Pressure.  Each opens its plot full size, in a
+    tab like every Genesis link (tests/test_genesis_gui_navigation.py)."""
+    widgets = _by_name()
+    rows = {"Fridge": [widgets["Card_Fridge_Link"]], "Magnet": [], "Shells": []}
+    for view, (card, path, _, _) in LARGE_VIEWS.items():
+        btn = widgets[f"Card_{card}_{view}"]
+        (action,) = btn.iter("action")
+        assert (btn.findtext("text"), action.findtext("file"), action.findtext("target")) ==             (view, path.name, "tab")
+        rows[card].append(btn)
+    assert [b.findtext("text") for b in rows["Fridge"]] == ["Fridge", "Pressures", "Flows"]
+    assert [b.findtext("text") for b in rows["Magnet"]] == ["Level", "Thermometry"]
+    assert [b.findtext("text") for b in rows["Shells"]] == ["Pressure"]
+    for card, row in rows.items():
+        hx, hy, hw, hh = _box(widgets[f"Card_{card}_Header"])
+        boxes = [_box(b) for b in row]
+        for x, y, w, h in boxes:                 # all in the header band, on one row
+            assert hx <= x and x + w <= hx + hw and hy <= y and y + h <= hy + hh and y == boxes[0][1]
+        for (x0, _, w0, _), (x1, _, _, _) in zip(boxes, boxes[1:]):
+            assert x0 + w0 < x1                  # left to right, not overlapping
+        assert boxes[-1][0] + boxes[-1][2] == hx + hw - 4, card
+    assert "Open_PressuresLarge" not in widgets   # no button under the plot any more
+
+
+@pytest.mark.parametrize("view", LARGE_VIEWS)
+def test_large_view_matches_the_panopticon_plot(view):
+    _, path, big_name, small_name = LARGE_VIEWS[view]
+    root = ET.parse(path).getroot()
+    widgets = {w.findtext("name"): w for w in root.findall("widget")}
+    big, small = widgets[big_name], _by_name()[small_name]
+    # the same traces, colours, scale and window; bigger, with a legend
+    def traces(w):
+        return [(t.findtext("name"), t.findtext("x_pv"), t.findtext("y_pv"), ET.tostring(t.find("color")))
+                for t in w.iter("trace")]
+    assert traces(big) == traces(small) and traces(big)
+    for p in ("y_axes/y_axis/log_scale", "y_axes/y_axis/autoscale", "y_axes/y_axis/minimum",
+              "y_axes/y_axis/maximum", "y_axes/y_axis/title", "x_axis/minimum", "x_axis/maximum",
+              "x_axis/title", "title"):
+        assert big.findtext(p) == small.findtext(p), p
+    assert big.findtext("show_legend") == "true" and big.findtext("show_toolbar") == "true"
+    def area(w):
+        return int(w.findtext("width")) * int(w.findtext("height"))
+    assert area(big) > 10 * area(small) and int(big.findtext("height")) > 3 * int(small.findtext("height"))
+    # one reading now per trace: the Panopticon's own readouts
+    now = {n: w.findtext("pv_name") for n, w in widgets.items() if n.startswith("Now_")}
+    panopticon_pvs = {w.findtext("pv_name") for w in _widgets() if w.get("type") == "textupdate"}
+    assert len(now) == len(traces(big)) and set(now.values()) <= panopticon_pvs
+    # each reading is the current value of its trace's source
+    sources = history_pvs()
+    for t in big.iter("trace"):
+        k = t.findtext("y_pv").rsplit(":", 1)[-1]
+        pv = now[f"Now_{k}"].removeprefix("ca://")
+        assert pv == sources[t.findtext("y_pv").removeprefix("ca://")] or pv.endswith(f"{k}_NOW"), (k, pv)
+
+
+@pytest.mark.parametrize("view", LARGE_VIEWS)
+def test_large_view_is_current_read_only_served_and_fits(view):
+    path = LARGE_VIEWS[view][1]
+    gen = _generator()
+    text = path.read_text(encoding="utf-8")
+    assert text == gen.build_large(view), "regenerate: python tools/make_panopticon.py"
+    root = ET.parse(path).getroot()
+    pvs = set(re.findall(r"ca://([A-Za-z0-9:_]+)", text))
+    assert pvs and not pvs - served_pvs(), sorted(pvs - served_pvs())
+    names = re.findall(r"<(?:pv_name|x_pv|y_pv)>([^<]*)<", text)
+    assert names and all(n.startswith("ca://UNH:GEN:") for n in names)
+    assert not list(root.iter("script"))
+    # read-only, except the Flows view's Set baseline: a number in the trend
+    # history (no instrument), test_flows_view_shows_the_boil_off_heat
+    actions = [(a.get("type"), a.findtext("pv_name"), a.findtext("value")) for a in root.iter("action")]
+    assert actions == ([("write_pv", "ca://UNH:GEN:HIST:FLOW:Roots_mW_SET_BASE", "1")] if view == "Flows" else [])
+    types = {"rectangle", "label", "textupdate", "xyplot"} | ({"action_button"} if view == "Flows" else set())
+    assert {w.get("type") for w in root.iter("widget")} <= types
+    # fits a maximized Phoebus window at 100 % (as the Panopticon), nothing outside the canvas
+    w, h = int(root.findtext("width")), int(root.findtext("height"))
+    assert w <= 1910 and h <= 920
+    for el in root.iter("widget"):
+        x, y, ww, hh = _box(el)
+        assert x + ww <= w and y + hh <= h, el.findtext("name")
+
+
+@pytest.mark.parametrize("view", LARGE_VIEWS)
+def test_large_view_note_states_its_window_and_history(view):
+    gen = _generator()
+    _, _, group, _, _, span = gen.LARGE_VIEWS[view]["plot"]
+    hist = yaml.safe_load(HIST_SETTINGS.read_text(encoding="utf-8"))["trend_history"]
+    window_s = hist["groups"][group].get("window", hist["window"])
+    keeps = {21600: "6 h", 7200: "2 h", 172800: "2 days"}[window_s]
+    note = gen.large_view_note(view)
+    assert f"keeps {keeps}." in note, note
+    assert ("last hour" if span == 60 else f"last {span} min") in note, note
+    assert note in LARGE_VIEWS[view][1].read_text(encoding="utf-8")
+
+
+def test_flows_view_shows_the_boil_off_heat():
+    """Elena Long (2026-12-08): the boil-off heat from the total Roots flow
+    (never the separator), as a number and against time, with a baseline set
+    by a button; in the Flows view only, not on the Panopticon yet."""
+    root = ET.parse(FLOWS_LARGE).getroot()
+    widgets = {w.findtext("name"): w for w in root.findall("widget")}
+    heat = widgets["Trend_FlowsHeat"]
+    traces = [(t.findtext("x_pv"), t.findtext("y_pv")) for t in heat.iter("trace")]
+    assert traces == [("ca://UNH:GEN:HIST:FLOW:TIME", "ca://UNH:GEN:HIST:FLOW:Roots_mW"),
+                      ("ca://UNH:GEN:HIST:FLOW:TIME", "ca://UNH:GEN:HIST:FLOW:Roots_mW_BASE_LINE")]
+    assert heat.findtext("x_axis/minimum") == "-60.0" and heat.findtext("show_legend") == "true"
+    shown = {widgets[n].findtext("pv_name") for n in ("Heat_Now", "Heat_Base", "Heat_Delta")}
+    assert shown == {f"ca://UNH:GEN:HIST:FLOW:Roots_mW_{r}" for r in ("NOW", "BASE", "DELTA")}
+    assert widgets["Heat_Set_Base"].findtext("text") == "Set baseline = now"
+    # the history serves them: Roots L + R only, at 59.5 mW/slm
+    sources = history_pvs()
+    assert sources["UNH:GEN:HIST:FLOW:Roots_mW"] ==         "UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM + UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM"
+    assert {f"UNH:GEN:HIST:FLOW:Roots_mW_{r}" for r in ("NOW", "BASE", "SET_BASE", "DELTA", "BASE_LINE")}         <= set(sources)
+    # below the flows plot, the panel beside it; nothing overlaps
+    flows = _box(widgets["Trend_FlowsLarge"])
+    assert flows[1] + flows[3] < _box(heat)[1]
+    boxes = {n: _box(w) for n, w in widgets.items() if n not in ("Page",)}
+    for a, (ax, ay, aw, ah) in boxes.items():
+        for b, (bx, by, bw, bh) in boxes.items():
+            if a < b and "Header" not in (a, b) and not {a, b} & {"Title"}:
+                assert ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay, (a, b)
+    # not on the Panopticon yet
+    assert "Roots_mW" not in BOB.read_text(encoding="utf-8")

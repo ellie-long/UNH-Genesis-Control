@@ -1,8 +1,11 @@
 general:
   prefix: UNH:GEN
   log_dir: logs
+  # 5120 (cryo target status: material, dopant) and 5131 (magnet: FIELD) are
+  # read by the supervisor for Magic +/- (Ells, 2026-12-08: without them it
+  # showed 0 GHz and "Set the target material and dopant" on the DAQ)
   epics_addr_list: 127.0.0.1:5094 127.0.0.1:5066 127.0.0.1:5067 127.0.0.1:5069 127.0.0.1:5085
-    127.0.0.1:5087 127.0.0.1:5095
+    127.0.0.1:5087 127.0.0.1:5095 127.0.0.1:5120 127.0.0.1:5131
   manager_ca_server_port: 5094
   manager_pva_server_port: 5075
   delay: 0.5

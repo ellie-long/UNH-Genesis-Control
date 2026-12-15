@@ -26,12 +26,12 @@ def test_extended_cryo_pvs_in_both_archivers():
 
     pvs = config["archiver"]["explicit_pvs"]
 
-    assert len(pvs) == len(set(pvs)) == 168
+    assert len(pvs) == len(set(pvs)) == 171  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
     assert ADDITIONAL_PVS.issubset(set(pvs))
 
     registry, report = build_registry(root=ROOT)
 
-    assert report["counts"]["Cryo"] == 168
+    assert report["counts"]["Cryo"] == 171  # +3: Manometer-Hi's Cell_VapT/VapPhase/VapStatus (2026-12-08)
     assert report["counts"]["ssRF"] == 97
     assert report["counts"]["Microwave"] == 124
 

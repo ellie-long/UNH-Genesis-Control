@@ -15,16 +15,16 @@
     <text>Select a channel in the unified archive history view.</text>
   </widget>
   <widget type="action_button" version="3.0.0">
-    <name>UNH:GEN:MAG:MAGNET_CURRENT</name>
+    <name>UNH:GEN:MAG:CURRENT</name>
     <x>15</x>
     <y>60</y>
     <width>390</width>
     <height>30</height>
-    <text>UNH:GEN:MAG:MAGNET_CURRENT</text>
+    <text>UNH:GEN:MAG:CURRENT</text>
     <actions>
       <action type="write_pv">
         <pv_name>ca://$(P):HistoryPV</pv_name>
-        <value>UNH:GEN:MAG:MAGNET_CURRENT</value>
+        <value>UNH:GEN:MAG:CURRENT</value>
       </action>
     </actions>
   </widget>
@@ -57,9 +57,23 @@
     </actions>
   </widget>
   <widget type="action_button" version="3.0.0">
-    <name>UNH:GEN:MAG:FIELD</name>
+    <name>UNH:GEN:MAG:MAGNET_CURRENT</name>
     <x>15</x>
     <y>165</y>
+    <width>390</width>
+    <height>30</height>
+    <text>UNH:GEN:MAG:MAGNET_CURRENT</text>
+    <actions>
+      <action type="write_pv">
+        <pv_name>ca://$(P):HistoryPV</pv_name>
+        <value>UNH:GEN:MAG:MAGNET_CURRENT</value>
+      </action>
+    </actions>
+  </widget>
+  <widget type="action_button" version="3.0.0">
+    <name>UNH:GEN:MAG:FIELD</name>
+    <x>15</x>
+    <y>200</y>
     <width>390</width>
     <height>30</height>
     <text>UNH:GEN:MAG:FIELD</text>
@@ -71,37 +85,9 @@
     </actions>
   </widget>
   <widget type="action_button" version="3.0.0">
-    <name>UNH:GEN:MAG:FIELD_SOURCE</name>
-    <x>15</x>
-    <y>200</y>
-    <width>390</width>
-    <height>30</height>
-    <text>UNH:GEN:MAG:FIELD_SOURCE</text>
-    <actions>
-      <action type="write_pv">
-        <pv_name>ca://$(P):HistoryPV</pv_name>
-        <value>UNH:GEN:MAG:FIELD_SOURCE</value>
-      </action>
-    </actions>
-  </widget>
-  <widget type="action_button" version="3.0.0">
-    <name>UNH:GEN:MAG:HEATER_ON</name>
-    <x>15</x>
-    <y>235</y>
-    <width>390</width>
-    <height>30</height>
-    <text>UNH:GEN:MAG:HEATER_ON</text>
-    <actions>
-      <action type="write_pv">
-        <pv_name>ca://$(P):HistoryPV</pv_name>
-        <value>UNH:GEN:MAG:HEATER_ON</value>
-      </action>
-    </actions>
-  </widget>
-  <widget type="action_button" version="3.0.0">
     <name>UNH:GEN:MAG:VOLTAGE</name>
     <x>15</x>
-    <y>270</y>
+    <y>235</y>
     <width>390</width>
     <height>30</height>
     <text>UNH:GEN:MAG:VOLTAGE</text>
@@ -113,9 +99,37 @@
     </actions>
   </widget>
   <widget type="action_button" version="3.0.0">
-    <name>UNH:GEN:MAG:INDUCTANCE</name>
+    <name>UNH:GEN:MAG:HEATER_ON</name>
+    <x>15</x>
+    <y>270</y>
+    <width>390</width>
+    <height>30</height>
+    <text>UNH:GEN:MAG:HEATER_ON</text>
+    <actions>
+      <action type="write_pv">
+        <pv_name>ca://$(P):HistoryPV</pv_name>
+        <value>UNH:GEN:MAG:HEATER_ON</value>
+      </action>
+    </actions>
+  </widget>
+  <widget type="action_button" version="3.0.0">
+    <name>UNH:GEN:MAG:INDUCTANCE_MEAS</name>
     <x>15</x>
     <y>305</y>
+    <width>390</width>
+    <height>30</height>
+    <text>UNH:GEN:MAG:INDUCTANCE_MEAS</text>
+    <actions>
+      <action type="write_pv">
+        <pv_name>ca://$(P):HistoryPV</pv_name>
+        <value>UNH:GEN:MAG:INDUCTANCE_MEAS</value>
+      </action>
+    </actions>
+  </widget>
+  <widget type="action_button" version="3.0.0">
+    <name>UNH:GEN:MAG:INDUCTANCE</name>
+    <x>15</x>
+    <y>340</y>
     <width>390</width>
     <height>30</height>
     <text>UNH:GEN:MAG:INDUCTANCE</text>
@@ -127,16 +141,16 @@
     </actions>
   </widget>
   <widget type="action_button" version="3.0.0">
-    <name>UNH:GEN:MAG:LEAD_RES</name>
+    <name>UNH:GEN:MAG:TARGET_CURRENT</name>
     <x>15</x>
-    <y>340</y>
+    <y>375</y>
     <width>390</width>
     <height>30</height>
-    <text>UNH:GEN:MAG:LEAD_RES</text>
+    <text>UNH:GEN:MAG:TARGET_CURRENT</text>
     <actions>
       <action type="write_pv">
         <pv_name>ca://$(P):HistoryPV</pv_name>
-        <value>UNH:GEN:MAG:LEAD_RES</value>
+        <value>UNH:GEN:MAG:TARGET_CURRENT</value>
       </action>
     </actions>
   </widget>

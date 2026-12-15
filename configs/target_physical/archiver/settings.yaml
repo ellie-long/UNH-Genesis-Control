@@ -29,6 +29,9 @@ archiver:
   - UNH:GEN:CRYO:CELL:Cell_IDN
   - UNH:GEN:CRYO:CELL:Cell_PI
   - UNH:GEN:CRYO:CELL:Cell_Status
+  - UNH:GEN:CRYO:CELL:Cell_VapT
+  - UNH:GEN:CRYO:CELL:Cell_VapPhase
+  - UNH:GEN:CRYO:CELL:Cell_VapStatus
   - UNH:GEN:CRYO:CELL:MAN:mks902b_time
   - UNH:GEN:CRYO:COLDBOARD:Coldboard_CC
   - UNH:GEN:CRYO:COLDBOARD:Coldboard_CI

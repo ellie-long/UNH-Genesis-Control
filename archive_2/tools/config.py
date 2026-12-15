@@ -1,10 +1,27 @@
 from pathlib import Path
+import importlib.util
 import math
 import os
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 SUBSYSTEMS = ('cryo', 'microwave', 'magnet', 'ssrf')
+#: data_root value meaning the Genesis data folder (Elena Long, 2026-12-08)
+GENESIS = 'genesis'
+
+
+def genesis_data_root():
+    """The Genesis data folder, as the Genesis checkout that holds this package
+    defines it (archive/data_paths.py: $GENESIS_DATA_ROOT, else the
+    <checkout>-local_data folder beside the checkout)."""
+    path = ROOT.parent/'archive'/'data_paths.py'
+    if not path.is_file():
+        raise ValueError('data_root: genesis needs this package inside a Genesis checkout '
+                         f'({path} is missing); give --data-root or set GENESIS_DATA_ROOT')
+    spec = importlib.util.spec_from_file_location('_genesis_data_paths', path)
+    paths = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(paths)
+    return Path(paths.data_root())
 
 
 def positive(value, name):
@@ -33,7 +50,8 @@ def load(subsystem, settings=None, data_root=None):
     cfg['pvs'] = pvs
     cfg['settings_path'] = str(path)
     # CLI overrides environment; environment overrides settings.
-    directory = Path(data_root or os.environ.get('GENESIS_DATA_ROOT') or cfg['data_root']).expanduser()
+    chosen = str(data_root or os.environ.get('GENESIS_DATA_ROOT') or cfg['data_root'])
+    directory = genesis_data_root() if chosen.strip().lower() == GENESIS else Path(chosen).expanduser()
     if not directory.is_absolute():directory = path.parent/directory
     cfg['data_root'] = str(directory.resolve())
     cfg['output'] = directory.resolve()/subsystem

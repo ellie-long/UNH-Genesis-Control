@@ -5,7 +5,7 @@ This guide starts the whole Genesis system for a cool-down with one command:
 - the cryo stack and its Pi bridges
 - the magnet supply
 - the NMR: PyNMR plus the Genesis online fitter
-- the trend history and the subsystem archivers in `archive_2`
+- the trend history and Ben's archiver (`archive_2`, which supersedes the master archiver)
 - Phoebus with the Panopticon
 - the microwaves
 
@@ -57,14 +57,13 @@ Do this only while Genesis is stopped. PyNMR may stay running.
 Or double-click `start_cooldown\genesis_live_start.bat`.
 
 The script checks that each instrument answers on the network. It then
-starts everything in order and skips anything already running. It stops to
-ask you two things:
+starts everything in order and skips anything already running. Magnet
+control from the Magnet screen is enabled without asking; `start.sh
+--magnet-read-only` leaves it off. It stops to ask you one thing:
 
-1. **Magnet control from Phoebus?** Type `YES` to allow ramps from the
-   Magnet screen. Press Enter to keep the magnet read-only.
-2. **Start the microwaves now?** Press Enter, or type `skip`. Utsav's
-   microwave start sets the UCA, then asks **you** to type `READY`. The
-   script never answers a safety prompt for you.
+- **Start the microwaves now?** Press Enter, or type `skip`. Utsav's
+  microwave start sets the UCA, then asks **you** to type `READY`. The
+  script never answers a safety prompt for you.
 
 **PyNMR.** If PyNMR isn't running yet, the script starts it the way you
 would by hand:
@@ -109,14 +108,15 @@ Or double-click `start_cooldown\genesis_live_stop.bat`.
 - **Order.** It stops the microwaves first, through Utsav's stop, which
   turns the RF off and puts the UCA at its safe baseline. Then it stops the
   rest of Genesis.
-- **Data.** It copies the existing Genesis data folder and logs to
-  `Genesis_live_<date>` in your Windows home folder. New `archive_2`
-  recordings stay in their configured location (default
-  `/home/shared/cooldown_data`) and are not added to this copy.
+- **Data.** It copies the data to `Genesis_live_<date>` in your Windows home
+  folder. This is a copy; the originals stay.
 - **PyNMR keeps running.** Stopping Genesis never stops PyNMR. Close its
   window yourself when you want it stopped.
-- **Cryo stop refused.** If the cryo stop refuses because the cold-board
-  output is ON, run `stop.sh --cryo-readonly-kill`.
+- **Cold board.** The cryo stop logs the cold-board output state but no
+  longer refuses when it is ON: the supply is the NMR varactor bias and
+  Genesis only reads it, so stopping leaves it as it is.
+- **Cryo IOCs left running.** If the cryo stop leaves cryo IOCs running
+  for some other reason, run `stop.sh --cryo-readonly-kill`.
 
 ### Restarting only Genesis
 

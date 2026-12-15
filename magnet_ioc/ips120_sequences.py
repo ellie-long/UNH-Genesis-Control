@@ -81,6 +81,9 @@ def on_step(amps: float, step: float) -> bool:
 @dataclass
 class MagnetConfig:
     max_current: float = 65.0                 # A, software limit (AMI rated 67.9 A)
+    #: Elena Long (2026-12-14): the IPS120-10 is bipolar (manual section 7.4:
+    #: signed currents), so the field can be reversed; the most negative target
+    min_current: float = -65.0                # A
     #: (upper current of the band, A; rate in it, A/min), ascending.  V4: one
     #: fixed 3 A/min for every ramp; V3 had 3 / 2 / 1 below 20 / 40 / 65 A.
     rate_bands: tuple = ((65.0, 3.0),)
@@ -139,9 +142,11 @@ class MagnetConfig:
             raise ValueError("outage_leads must be 'hold' or 'zero'")
         if self.r20_meaning not in ("auto", "setting", "measured"):
             raise ValueError("r20_meaning must be 'auto', 'setting' or 'measured'")
+        if self.min_current > 0:
+            raise ValueError("min_current must be 0 or negative")
         uppers = [b[0] for b in self.rate_bands]
-        if uppers != sorted(uppers) or uppers[-1] < self.max_current:
-            raise ValueError("rate_bands must ascend and cover max_current")
+        if uppers != sorted(uppers) or uppers[-1] < max(self.max_current, -self.min_current):
+            raise ValueError("rate_bands must ascend and cover max_current (and -min_current)")
         # review issue 6: the table may never exceed the independent cap
         for upper, rate in self.rate_bands:
             if not (0 < rate <= self.max_sweep_rate):
@@ -150,24 +155,40 @@ class MagnetConfig:
 
 
 # ------------------------------------------------------------------ the student's helpers
-def validate_current(current: float, name: str, max_current: float) -> None:
-    if not (math.isfinite(current) and 0.0 <= current < max_current):
-        raise Refused(f"{name} outside 0-{max_current:g} A: {current:.3f}")
+def validate_current(current: float, name: str, max_current: float,
+                     min_current: float | None = None) -> None:
+    """Within (min_current, max_current); 0 A always is.  ``min_current``
+    defaults to -max_current (the supply is bipolar; Elena Long, 2026-12-14)."""
+    low = -max_current if min_current is None else min_current
+    if not (math.isfinite(current) and (low < current < max_current or current == 0.0)):
+        raise Refused(f"{name} outside {low:g} to {max_current:g} A: {current:.3f}")
+
+
+def toward_zero(current: float, nxt: float) -> bool:
+    """A leg that does not increase |I| (Elena Long, 2026-12-14): it never
+    needs the cryogenics permit.  next_ramp_target never lets a leg cross 0 A."""
+    return abs(nxt) <= abs(current) + 1e-9
 
 
 def next_ramp_target(current: float, target: float, tolerance: float, bands) -> float:
-    """Split a ramp at the band edges (V3's 20 A and 40 A; none with V4's one band)."""
+    """Split a ramp at 0 A when it changes polarity (Elena Long, 2026-12-14: the
+    leg toward zero needs no permit, the leg away from it does), and at the band
+    edges by |I| (V3's 20 A and 40 A; none with V4's one band)."""
     if abs(current - target) <= tolerance:
         return target
-    edges = [b[0] for b in bands[:-1]]
-    if target > current:
+    if current * target < 0 and abs(current) > tolerance:
+        return 0.0
+    sign = -1.0 if (current < -tolerance or target < -tolerance) else 1.0
+    a, b = sign * current, sign * target              # the same side of 0: magnitudes
+    edges = [e[0] for e in bands[:-1]]
+    if b > a:
         for edge in edges:
-            if current < edge - tolerance and target > edge:
-                return edge
+            if a < edge - tolerance and b > edge:
+                return sign * edge
         return target
     for edge in reversed(edges):
-        if current > edge + tolerance and target < edge:
-            return edge
+        if a > edge + tolerance and b < edge:
+            return sign * edge
     return target
 
 
@@ -178,7 +199,7 @@ def choose_sweep_rate(current: float, next_target: float, bands) -> float:
     starting at 19.995 A (within tolerance of the 20 A edge) was swept at the
     0-20 A rate all the way to 40 A.  The segment never crosses an edge
     (next_ramp_target splits there), so its midpoint is inside its band."""
-    mid = 0.5 * (current + next_target)
+    mid = abs(0.5 * (current + next_target))      # by |I|: the bands hold in both polarities
     for upper, rate in bands:
         if mid < upper:
             return rate
@@ -251,6 +272,11 @@ class MagnetSequencer:
         #: the operator's IGNORE_INDUCTANCE (V4); never on at start-up
         self.inductance_override = False
         self.r20_meaning = None if cfg.r20_meaning == "auto" else cfg.r20_meaning
+        #: Elena Long (2026-12-14): a supply fault already showing when a move
+        #: toward zero starts (and still there after HOLD) does not stop it
+        self._tolerate_fault = False
+        self._preempt: asyncio.Task | None = None
+        self._holds = 0                          # HOLDs so far: one during a take-over wins
 
     # ------------------------------------------------------------ plumbing
     async def _io(self, fn, *args):
@@ -276,7 +302,37 @@ class MagnetSequencer:
         self._task = asyncio.ensure_future(self._run(name, coro_fn, *args))
         return True
 
+    def start_to_zero(self) -> bool:
+        """TO ZERO (Elena Long, 2026-12-14): a safety command, so it does not
+        wait its turn.  It stops whatever is running (as HOLD does), then
+        ramps the magnet to 0 A.  Only the outage procedure keeps it out."""
+        if self.busy and self._op == "outage":
+            self.event("refused", "TO ZERO: the outage procedure is running")
+            self.set_state("REJECTED: outage procedure active")
+            return False
+        self._preempt = asyncio.ensure_future(self._take_over("to zero", self.to_zero))
+        return True
+
+    async def _take_over(self, name, coro_fn, *args):
+        self._abort.set()
+        holds = self._holds
+        running = self._task
+        if running is not None and not running.done() and running is not asyncio.current_task():
+            try:
+                await asyncio.wait_for(asyncio.shield(running), timeout=10.0)
+            except asyncio.TimeoutError:
+                running.cancel()
+            except Exception:                    # noqa: BLE001 - it has ended either way
+                pass
+        if self._holds != holds:                 # HOLD pressed meanwhile: it wins
+            self.event("stopped", f"{name}: HOLD pressed before it started")
+            return
+        self._task, self._op = asyncio.current_task(), name
+        self._abort.clear()
+        await self._run(name, coro_fn, *args)
+
     async def _run(self, name, coro_fn, *args):
+        self._tolerate_fault = False
         try:
             await coro_fn(*args)
         except Refused as exc:
@@ -291,6 +347,7 @@ class MagnetSequencer:
             self.event("error", f"{name}: {type(exc).__name__}: {exc}")
             self.set_state(f"ERROR: {exc}"[:39])
         finally:
+            self._tolerate_fault = False
             self.progress(0.0)
             self.progress_off(0.0)
 
@@ -306,7 +363,7 @@ class MagnetSequencer:
         """Stop on HOLD / outage, on a lost permit, and on a supply fault."""
         if self._abort.is_set():
             raise Aborted("HOLD requested")
-        if status is not None and status.fault:
+        if status is not None and status.fault and not self._tolerate_fault:
             raise Aborted(f"supply status {status.text()['system']}")
         if need_permit:
             ok, reason = await self.permit()
@@ -397,6 +454,7 @@ class MagnetSequencer:
         """Stop at once.  Always allowed: never needs the cryogenics or the
         inductance check.  A clamped supply is left clamped (no manual unclamp)."""
         self._abort.set()
+        self._holds += 1
         self.set_state("HOLD REQUESTED")
         try:
             await self._io(self.ips.remote_unlocked)
@@ -412,13 +470,58 @@ class MagnetSequencer:
             self.set_state(f"HOLD ERROR: {exc}"[:39])
 
     # ------------------------------------------------------------ preflight
-    async def preflight(self) -> Status:
-        """Before anything moves: no fault, the supply set up for this magnet."""
+    async def preflight(self, *, toward_zero: bool = False) -> Status:
+        """Before anything moves: no fault, the supply set up for this magnet.
+
+        Toward zero (Elena Long, 2026-12-14: it must always be possible to take
+        the magnet to 0 A): a fault in the status word is answered with HOLD
+        (which clears Quenched / Hot, manual p22) and the move goes on even if
+        it stays; an R24 mismatch is logged, not a refusal."""
         st = await self._io(self.ips.read_status)
+        if not toward_zero:
+            if st.fault:
+                raise Refused(f"supply status {st.text()['system']}")
+            await self._require_inductance()                 # issue 17, V4
+            return st
         if st.fault:
-            raise Refused(f"supply status {st.text()['system']}")
-        await self._require_inductance()                     # issue 17, V4
+            system = st.text()["system"]
+            self.event("warning", f"supply status {system} at the start: HOLD, then toward zero")
+            self.set_state(f"{system}: HOLD, THEN TOWARD 0 A"[:39])
+            await self._io(self.ips.remote_unlocked)
+            if not st.clamped:
+                await self._io(self.ips.hold)
+            await self.sleep(1.0)
+            st = await self._io(self.ips.read_status)
+            if st.fault:
+                self.event("warning", f"supply status still {st.text()['system']} after HOLD; "
+                           "going toward zero anyway")
+                self._tolerate_fault = True
+        if not await self.check_inductance() and not self.inductance_override:
+            self.event("warning", f"R24 {self.inductance_r24:g} H (expected "
+                       f"{self.cfg.inductance_h:g} H); going toward zero anyway")
         return st
+
+    async def _permit_note(self) -> str:
+        """What the permit says now, for the log of a move that does not need it."""
+        try:
+            ok, reason = await asyncio.wait_for(self.permit(), timeout=5.0)
+        except Exception as exc:                 # noqa: BLE001 - a note only
+            return f"permit not read: {exc}"
+        return "permit OK" if ok else f"permit would block: {reason}"
+
+    async def _check_target_limits(self, current: float, target: float):
+        """R21 / R22, the supply's safe-current monitor (manual Sup 03 / 04): a
+        target beyond them would trip its safe-current flag.  Checked for the
+        part of a ramp that moves away from zero only."""
+        if target == 0.0:
+            return
+        neg, pos = await self._io(self.ips.read_safe_limits)
+        if not (math.isfinite(neg) and math.isfinite(pos)):
+            return
+        away = current * target < 0 or abs(target) > abs(current)
+        if away and not (neg <= target <= pos):
+            raise Refused(f"target {target:g} A outside the supply's safe limits "
+                          f"{neg:g} to {pos:g} A (R21 / R22)")
 
     async def _read_currents_twice(self):
         """Review issue 4: R0 and R16 each read twice and required to agree,
@@ -439,7 +542,7 @@ class MagnetSequencer:
         return await self._io(self.ips.read_status)
 
     # ------------------------------------------------------------ H1 check
-    async def verify_safe_for_H1(self) -> Status:
+    async def verify_safe_for_H1(self, *, need_permit: bool = True) -> Status:
         """V4's software check before H1 (H1 also runs the supply's own
         current-match interlock).  HOLD, at rest, R0 and R16 in range and
         within ``h1_match_tolerance``; a closed switch with the supply not
@@ -454,10 +557,10 @@ class MagnetSequencer:
         if not st.at_rest:
             raise Refused(f"supply not at rest (M{st.motion})")
         r0, r16 = await self._read_currents_twice()
-        validate_current(r0, "supply current", self.cfg.max_current)
-        validate_current(r16, "persistent current", self.cfg.max_current)
+        validate_current(r0, "supply current", self.cfg.max_current, self.cfg.min_current)
+        validate_current(r16, "persistent current", self.cfg.max_current, self.cfg.min_current)
         if abs(r0 - r16) > self.cfg.h1_match_tolerance:
-            await self._match_to(r16, tolerance=self.cfg.h1_match_tolerance)
+            await self._match_to(r16, tolerance=self.cfg.h1_match_tolerance, need_permit=need_permit)
             r0, r16 = await self._read_currents_twice()
         if abs(r0 - r16) > self.cfg.h1_match_tolerance:
             raise Refused(f"H1 match failed: R0 {r0:.4f} A, R16 {r16:.4f} A")
@@ -477,10 +580,13 @@ class MagnetSequencer:
         self.progress_off(0.0)
         await self._wait(self.cfg.heater_wait_s, need_permit=need_permit, bar=bar)
 
-    async def heater_on(self):
-        await self._require_permit()
-        await self.preflight()
-        st = await self.verify_safe_for_H1()
+    async def heater_on(self, *, to_zero: bool = False):
+        """Open the switch (H1).  ``to_zero`` (TO ZERO from persistent, Elena Long
+        2026-12-14): no cryogenics permit, and the toward-zero preflight."""
+        if not to_zero:
+            await self._require_permit()
+        await self.preflight(toward_zero=to_zero)
+        st = await self.verify_safe_for_H1(need_permit=not to_zero)
         if not st.heater_on:
             self.set_state("OPENING SWITCH (H1)")
             self.event("heater", "heater ON (H1) after the R0/R16 check")
@@ -490,9 +596,9 @@ class MagnetSequencer:
                 r0 = await self._io(self.ips.read_demand_current)
                 r16 = await self._io(self.ips.read_persistent_current)
                 raise Aborted(f"H1 rejected: R0 {r0:.4f}, R16 {r16:.4f}") from exc
-            await self._heater_wait("on", need_permit=True)
+            await self._heater_wait("on", need_permit=not to_zero)
             st = await self._io(self.ips.read_status)
-            await self._check(status=st)
+            await self._check(status=st, need_permit=not to_zero)
             if not st.heater_on:
                 raise Aborted(f"switch did not open after H1 (H{st.heater})")
         ma = await self._io(self.ips.read_heater_current)
@@ -546,7 +652,8 @@ class MagnetSequencer:
                 raise Aborted("leads did not reach zero in time")
 
     # ------------------------------------------------------------ match
-    async def _match_to(self, persistent: float, tolerance: float | None = None):
+    async def _match_to(self, persistent: float, tolerance: float | None = None, *,
+                        need_permit: bool = True):
         """The student's recover_persistent_mode: bring the supply to the
         persistent current with the switch closed (the magnet is untouched)."""
         tol = self.cfg.match_tolerance if tolerance is None else tolerance
@@ -559,13 +666,13 @@ class MagnetSequencer:
         deadline = self.clock() + self.cfg.deadline_slack_s * 3
         while True:
             await self.sleep(self.cfg.poll_s)
-            await self._check()
+            await self._check(need_permit=need_permit)
             st = await self._io(self.ips.read_status)
-            await self._check(status=st)
+            await self._check(status=st, need_permit=False)
             if not st.heater_off:
                 raise Aborted(f"the switch opened while matching (H{st.heater})")
             r0 = await self._io(self.ips.read_demand_current)
-            validate_current(r0, "supply current", self.cfg.max_current)
+            validate_current(r0, "supply current", self.cfg.max_current, self.cfg.min_current)
             if abs(r0 - persistent) <= tol and st.at_rest:
                 await self._io(self.ips.hold)
                 return r0
@@ -580,8 +687,8 @@ class MagnetSequencer:
         if not st.heater_off:
             raise Refused("matching needs the switch closed (heater OFF)")
         r0, r16 = await self._read_currents_twice()
-        validate_current(r0, "supply current", self.cfg.max_current)
-        validate_current(r16, "persistent current", self.cfg.max_current)
+        validate_current(r0, "supply current", self.cfg.max_current, self.cfg.min_current)
+        validate_current(r16, "persistent current", self.cfg.max_current, self.cfg.min_current)
         if abs(r0 - r16) <= self.cfg.h1_match_tolerance:
             self.set_state("SUPPLY ALREADY MATCHED")
             return
@@ -622,9 +729,18 @@ class MagnetSequencer:
         if rbv > self.cfg.max_sweep_rate + 1e-6 or abs(rbv - rate) > 0.01:
             raise Aborted(f"supply sweep rate reads {rbv} A/min after setting {rate}")
 
-    async def ramp(self, target: float):
+    async def ramp(self, target: float, *, permit_free: bool = False):
+        """Ramp to ``target`` A (signed: the supply is bipolar).
+
+        Elena Long (2026-12-14): it must always be possible to take the magnet
+        toward 0 A.  A leg toward zero needs no cryogenics permit, a fault
+        already showing at the start is answered with HOLD, and an R24 or
+        measured-inductance mismatch is logged, not a stop.  A leg away from
+        zero keeps every check; a ramp through zero stops at 0 A first, and
+        goes on only if the permit allows the leg away.  ``permit_free``: TO
+        ZERO's ramp."""
         cfg = self.cfg
-        validate_current(target, "target current", cfg.max_current)
+        validate_current(target, "target current", cfg.max_current, cfg.min_current)
         # Elena Long (2026-11-04): the supply sets its current in 1 mA steps, or
         # 0.1 mA with extended resolution (Q4).  A target finer than 0.1 mA is
         # refused; a target that needs 0.1 mA turns extended resolution on.
@@ -632,8 +748,16 @@ class MagnetSequencer:
             raise Refused("target finer than 0.1 mA step")
         target = round(target / SUPPLY_STEP_FINE_A) * SUPPLY_STEP_FINE_A
         fine = not on_step(target, SUPPLY_STEP_A)
-        await self._require_permit()                                   # issue 13: permit first
-        await self.preflight()                                         # issues 2, 17
+        start = await self._io(self.ips.read_demand_current)          # a read only
+        first = next_ramp_target(start, target, cfg.current_tolerance, cfg.rate_bands)
+        toward = permit_free or toward_zero(start, first)
+        if toward:
+            self.event("ramp", f"toward zero: cryogenics permit not needed ({await self._permit_note()})")
+        else:
+            await self._require_permit()                               # issue 13: permit first
+        await self._check_target_limits(start, target)                 # R21 / R22
+        await self.preflight(toward_zero=toward)                       # issues 2, 17
+        tolerated = self._tolerate_fault                               # a fault left after HOLD
         self.set_state("PREPARING")
         self.event("ramp", f"ramp to {target:.4f} A requested" if fine
                    else f"ramp to {target:.3f} A requested")
@@ -646,13 +770,13 @@ class MagnetSequencer:
         step = SUPPLY_STEP_FINE_A if self.ips.extended else SUPPLY_STEP_A
         tol = min(cfg.current_tolerance, step / 2)
         unit = f"{step * 1000:g} mA"
-        validate_current(r0, "supply current", cfg.max_current)
-        validate_current(r16, "persistent current", cfg.max_current)
+        validate_current(r0, "supply current", cfg.max_current, cfg.min_current)
+        validate_current(r16, "persistent current", cfg.max_current, cfg.min_current)
         st = await self._io(self.ips.read_status)
         if not st.heater_on and cfg.ramp_opens_switch:                 # V3 only (issue 7)
-            await self.heater_on()
+            await self.heater_on(to_zero=toward)
         await self._require_driven()                                   # V4
-        await self._check()
+        await self._check(need_permit=not toward)
         r23 = await self._io(self.ips.read_lead_resistance)
         current = await self._io(self.ips.read_demand_current)
         # Elena Long (2026-11-04): a change within half the supply's step is not
@@ -664,6 +788,18 @@ class MagnetSequencer:
         track = _Track()
         while abs(current - target) > tol:
             nxt = next_ramp_target(current, target, tol, cfg.rate_bands)
+            leg_toward = permit_free or toward_zero(current, nxt)
+            self._tolerate_fault = tolerated and leg_toward
+            if not leg_toward and toward:
+                # through zero: the leg away from 0 A needs the permit
+                ok, reason = await self.permit()
+                if not ok:
+                    await self._io(self.ips.hold)
+                    self.event("stopped", f"at {current:.3f} A: the leg away from zero is "
+                               f"blocked: {reason}")
+                    self.set_state(f"AT 0 A: {reason}"[:39])
+                    return
+            warned_inductance = False
             rate = choose_sweep_rate(current, nxt, cfg.rate_bands)
             self.set_state(f"RAMP {current:.2f}->{nxt:.2f} A @{rate:g}"[:39])
             self.event("segment", f"{current:.3f} -> {nxt:.3f} A at {rate:g} A/min",
@@ -675,13 +811,13 @@ class MagnetSequencer:
                 + cfg.deadline_slack_s                        # issue 11
             while True:
                 await self.sleep(cfg.poll_s)
-                await self._check()                           # HOLD, permit (issue 13)
+                await self._check(need_permit=not leg_toward)  # HOLD, permit (issue 13)
                 st = await self._io(self.ips.read_status)
                 await self._check(status=st, need_permit=False)   # issue 2
                 await self._check_driven(st)                  # V4
                 current = await self._io(self.ips.read_demand_current)
                 volts = await self._io(self.ips.read_voltage)
-                if not (0.0 <= current < cfg.max_current):
+                if not (cfg.min_current - tol < current < cfg.max_current):
                     raise Aborted(f"current limit: {current:.3f} A")
                 rbv = await self._io(self.ips.read_sweep_rate)
                 if rbv > cfg.max_sweep_rate + 1e-6:          # issue 6, during the ramp
@@ -695,8 +831,13 @@ class MagnetSequencer:
                 if L is not None:
                     self.last_inductance_h = L
                     if abs(L - cfg.inductance_h) > cfg.measured_inductance_tolerance * cfg.inductance_h:
-                        raise Aborted(f"inductance {L:.1f} H while ramping, expected "
-                                      f"{cfg.inductance_h:g} H")          # issue 17
+                        if not leg_toward:
+                            raise Aborted(f"inductance {L:.1f} H while ramping, expected "
+                                          f"{cfg.inductance_h:g} H")      # issue 17
+                        if not warned_inductance:             # toward zero: noted, not a stop
+                            warned_inductance = True
+                            self.event("warning", f"inductance {L:.1f} H while ramping toward "
+                                       f"zero, expected {cfg.inductance_h:g} H; going on")
                 if abs(current - nxt) <= tol and st.at_rest:   # issue 12
                     break
                 if now > deadline:
@@ -707,6 +848,33 @@ class MagnetSequencer:
             return
         self.set_state("COMPLETE / HOLD")
         self.event("ramp", f"ramp complete at {current:.{4 if self.ips.extended else 3}f} A")
+
+    # ------------------------------------------------------------ to zero
+    async def to_zero(self):
+        """TO ZERO (Elena Long, 2026-12-14): take the magnet to 0 A, whatever
+        the liquid helium level.  No cryogenics permit at any step; a fault
+        already showing is answered with HOLD; R24 is noted, not a refusal.
+        From persistent: match, heater ON (H1, 20 s), then the ramp.  The
+        3 A/min cap, the read-backs and a quench appearing on the way still
+        apply, and HOLD stops it."""
+        self.event("to zero", "TO ZERO: ramp the magnet to 0 A "
+                   f"({await self._permit_note()})")
+        st = await self.preflight(toward_zero=True)
+        if not st.heater_on:
+            if not st.heater_off:
+                raise Refused(f"unsafe heater state H{st.heater}")
+            r16 = await self._io(self.ips.read_persistent_current)
+            if abs(r16) <= self.cfg.current_tolerance:
+                self.set_state("AT ZERO (PERSISTENT) / HOLD")
+                self.event("to zero", f"the magnet is already at zero (R16 {r16:.4f} A)")
+                return
+            self.event("to zero", f"persistent at {r16:.4f} A: match, heater ON, then ramp")
+            await self.heater_on(to_zero=True)
+        await self.ramp(0.0, permit_free=True)
+        current = await self._io(self.ips.read_demand_current)
+        if abs(current) <= self.cfg.current_tolerance:
+            self.set_state("AT ZERO / HOLD")
+            self.event("to zero", f"the magnet is at zero ({current:.4f} A)")
 
     # ------------------------------------------------------------ outage
     async def outage(self):

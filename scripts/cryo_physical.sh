@@ -703,8 +703,13 @@ PY_STATUS
 }
 
 
-coldboard_safe_to_release()
+report_coldboard_state()
 {
+    # Report only (Ells, 2026-12-08): the cold-board supply is the NMR
+    # varactor bias, not a heater, and its IOC is read-only, so stopping it
+    # leaves the supply exactly as it is.  Its output is normally ON while
+    # running, and refusing to stop then blocked every Genesis restart.
+    # Log the state for the record and carry on, whatever it reads.
     local session
     local addresses
 
@@ -716,32 +721,12 @@ coldboard_safe_to_release()
         return 0
     fi
 
-    addresses="$(ca_list)"
+    addresses="$(ca_list)" || addresses=""
 
-    env \
-        EPICS_CA_AUTO_ADDR_LIST=NO \
-        EPICS_CA_ADDR_LIST="$addresses" \
-        EPICS_CA_MAX_ARRAY_BYTES=262144 \
-        "$PYTHON_BIN" - <<'PY_COLD'
+    env         EPICS_CA_AUTO_ADDR_LIST=NO         EPICS_CA_ADDR_LIST="$addresses"         EPICS_CA_MAX_ARRAY_BYTES=262144         "$PYTHON_BIN" - <<'PY_COLD' || true
 import asyncio
 
 from aioca import caget
-
-
-def is_enabled(value):
-    try:
-        return int(value) != 0
-
-    except Exception:
-        return (
-            str(value).strip().lower()
-            not in (
-                "0",
-                "false",
-                "off",
-                "disabled",
-            )
-        )
 
 
 async def main():
@@ -757,25 +742,14 @@ async def main():
         )
 
     except Exception as exc:
-        raise SystemExit(
-            "[FAIL] Cannot confirm cold-board output state; "
-            "retaining IOC owners for safety. "
-            f"Error: {exc}"
+        print(
+            f"[INFO] {pv} unreadable ({exc}); stopping anyway"
         )
+        return
 
     print(
-        f"{pv} = {value}"
-    )
-
-    if is_enabled(value):
-        raise SystemExit(
-            "[FAIL] Cold-board output is ON. "
-            "Refusing to abandon its software owner. "
-            "Place the system in the intended safe state first."
-        )
-
-    print(
-        "[PASS] cold-board output is OFF"
+        f"[INFO] {pv} = {value}; "
+        "stopping its read-only IOC leaves the supply as it is"
     )
 
 
@@ -1014,9 +988,9 @@ stop_stack()
     echo "============================================================"
 
     echo
-    echo "===== VERIFY COLD-BOARD OWNER MAY BE RELEASED ====="
+    echo "===== COLD-BOARD OUTPUT (REPORT ONLY) ====="
 
-    coldboard_safe_to_release
+    report_coldboard_state
 
     echo
     echo "===== STOP ARCHIVE WRITES CLEANLY ====="

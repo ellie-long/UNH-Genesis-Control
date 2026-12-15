@@ -225,7 +225,7 @@ At initial startup, **trends may be blank even when readbacks exist**. Panoptico
 
 ### 3.1 Physical preflight [OPERATOR]
 
-The Cryo stack includes instrument readbacks, safety/alarm summaries, archiving and **two** serial devices on a Raspberry Pi that also owns the Keysight WaveGen. The operator must turn on/enable **only the instruments permitted by the current experiment SOP** and verify their displays, power, network, pressure and temperature sensors. **Do not turn on coldboard output** merely to pass startup; its safe shutdown requires `Coldboard_Mode=0`. Before touching a cryostat, confirm independent pressure/temperature supervision, valves, pumps, cooling state and the responsible cryogenic operator.
+The Cryo stack includes instrument readbacks, safety/alarm summaries, archiving and **two** serial devices on a Raspberry Pi that also owns the Keysight WaveGen. The operator must turn on/enable **only the instruments permitted by the current experiment SOP** and verify their displays, power, network, pressure and temperature sensors. **Do not turn on coldboard output** merely to pass startup. (The coldboard supply is the NMR varactor bias; shutdown logs `Coldboard_Mode` but no longer requires it to be 0.) Before touching a cryostat, confirm independent pressure/temperature supervision, valves, pumps, cooling state and the responsible cryogenic operator.
 
 Known Cryo components: Siglent coldboard supply, MKS902B cell gauge, TPG262, IONIVAC gauge and ion pump, LS455 fringe-field instrument, Lakeshore LS224 fridge and magnet units, Roots Right/Left/Separator flowmeters, fridge and magnet LHe monitors, low manometer, safety interlock, target status, save/restore, subsystem archiver and alarm summary. On Oct 29 **19 Cryo IOCs** started; device power and network availability may vary per run.
 
@@ -1241,7 +1241,7 @@ Then run the guarded stop **only after the conditions above are met**:
 
 **Observed Oct 29 sequence:** script checked `UNH:GEN:CRYO:COLDBOARD:Coldboard_Mode = 0`, passed **coldboard output OFF**, disabled Cryo archiver before shutdown, closed the **dedicated Cryo Phoebus** (not Panopticon), stopped **all 19** IOC sessions in its defined reverse order, then stopped both Pi serial bridges (`flow-right` and `manometer-low`). No hardware ON/OFF command was issued by Cryo stop.
 
-**Safety guard:** the script uses `set -euo pipefail`, and its `coldboard_safe_to_release()` refuses to continue if the output PV is **ON or unreadable**. If it refuses, **STOP**; do **not** override with Ellie's older `--cryo-readonly-kill` mode or manually screen-kill safety/monitor IOCs. The fact that `COLDBOARD:COMM=0` appeared in an earlier status and stop later passed `Coldboard_Mode=0` is a reminder to check the **actual current readback**, not a stale overview.
+**Cold-board check (report only, Ells 2026-12-08):** the script logs `Coldboard_Mode` and continues whether it reads ON, OFF or unreadable. The coldboard supply is the NMR varactor bias, normally ON while running, and its IOC is read-only, so stopping the IOC leaves the supply as it is. The old `coldboard_safe_to_release()` refused to stop while the output read ON, which left every Cryo IOC running and blocked restarts. The script still uses `set -euo pipefail`, so other failures (for example, the Cryo archiver cannot be disabled) still stop it; read its message before using `start_cooldown/stop.sh --cryo-readonly-kill`.
 
 Verify session count:
 

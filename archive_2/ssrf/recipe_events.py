@@ -20,7 +20,8 @@ import numpy as np
 
 EVENT_SCHEMA_VERSION = 1
 DEFAULT_SUBSYSTEM = "ssrf"
-DEFAULT_EVENT_DIR = ssrf_event_dir()
+# The default event folder comes from the ssRF settings when a logger needs it
+# (not at import: --settings may name another data root).
 
 
 class EventLogError(RuntimeError):

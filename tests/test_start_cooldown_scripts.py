@@ -282,3 +282,42 @@ def test_pynmr_session_is_not_named_like_genesis():
     assert name == "pynmr" and not name.startswith(LIVE_SESSION_PREFIXES)
     sim = (ROOT / "start_cooldown_sim" / "start.sh").read_text()
     assert "screen -dmS cooldown-sim" in sim and not "cooldown-sim".startswith(LIVE_SESSION_PREFIXES)
+
+
+def test_ben_archive_2_supersedes_the_master_archiver():
+    # Ells (2026-12-14): only archive_2 runs, headless (viewer on demand);
+    # stop.sh stops it so its files are closed, and still stops a master
+    # archiver left running from before the change
+    start = (ROOT / "start_cooldown" / "start.sh").read_text(encoding="utf-8")
+    stop = (ROOT / "start_cooldown" / "stop.sh").read_text(encoding="utf-8")
+    assert '"$PY" archive_2/run.py all start --no-gui' in start
+    assert "master_service start" not in start
+    assert "archive_2/gui/open_archive.sh" in start
+    assert '"$PY" archive_2/run.py all stop' in stop
+    assert "archive.master_service stop" in stop
+    import yaml
+    for sub in ("cryo", "microwave", "magnet", "ssrf"):
+        cfg = yaml.safe_load((ROOT / "archive_2" / sub / "settings.yaml").read_text(encoding="utf-8"))
+        assert cfg["save_interval_s"] == 60.0, sub              # question 106
+
+
+def test_magnet_control_is_on_without_a_prompt(tmp_path):
+    # Ells (2026-12-14): no "Type YES" for magnet writes; --magnet-read-only opts out
+    start = (ROOT / "start_cooldown" / "start.sh").read_text(encoding="utf-8")
+    assert "Type YES" not in start and "--magnet-read-only) magnet_read_only=1" in start
+    block = start[start.index("if grep -q \"^  write_enabled: false\""):start.index('step "2. Cryo stack')]
+    assert "read " not in block                                 # nothing waits for a person
+    settings = tmp_path / "configs" / "magnet_physical" / "ips120" / "settings.yaml"
+    settings.parent.mkdir(parents=True)
+    for flag, expect in ((0, "  write_enabled: true "), (1, "  write_enabled: false\n")):
+        settings.write_text("ips120:\n  write_enabled: false\n", encoding="utf-8")
+        out = subprocess.run(["bash", "-c", f"magnet_read_only={flag}\n{block}"], cwd=tmp_path,
+                             capture_output=True, text=True)
+        assert out.returncode == 0, out.stderr
+        assert expect in settings.read_text(encoding="utf-8"), (flag, settings.read_text())
+    # read-only after an earlier session enabled it puts it back to false
+    settings.write_text("ips120:\n  write_enabled: true               # LIVE: control from Phoebus; "
+                        "not committed\n", encoding="utf-8")
+    subprocess.run(["bash", "-c", f"magnet_read_only=1\n{block}"], cwd=tmp_path, check=True,
+                   capture_output=True)
+    assert "  write_enabled: false\n" in settings.read_text(encoding="utf-8")

@@ -29,6 +29,7 @@ from softioc import builder, softioc, asyncio_dispatcher
 from . import engine as E
 from . import run as R
 from . import server as S
+from . import constants_store as CS
 
 
 log = logging.getLogger("online_fitter.epics_run")
@@ -60,6 +61,7 @@ class FitterEpicsInterface:
         prefix: str,
         publish_host: str,
         publish_port: int,
+        constants_dir=None,
     ):
         if publish_host not in ("127.0.0.1", "localhost", "::1"):
             raise ValueError("fitter publisher must remain loopback-only")
@@ -73,6 +75,9 @@ class FitterEpicsInterface:
         self._update_lock = threading.Lock()
         self._subscriber_thread = None
         self._engine_watch_thread = None
+        # every Update Constants is saved here and the newest reloaded at start (live only)
+        self.constants_dir = constants_dir
+        self._constants_reloaded = False
 
         builder.SetDeviceName(self.prefix)
         self.pvs = {}
@@ -294,6 +299,9 @@ class FitterEpicsInterface:
             state = self.holder.state
 
             if engine is not None and state is not None:
+                if not self._constants_reloaded:
+                    self._constants_reloaded = True
+                    self._reload_constants()
                 self.pvs["FITTER_UP"].set(1)
                 self._sync_control_readbacks()
             else:
@@ -591,6 +599,34 @@ class FitterEpicsInterface:
             daemon=True,
         ).start()
 
+    def _reload_constants(self):
+        """At start: the newest saved Update Constants for this material, if any."""
+        if not self.constants_dir:
+            return
+        engine = self.holder.engine
+        try:
+            path, doc = CS.newest(self.constants_dir, str(getattr(engine, "material", "")))
+            if path is None:
+                self.pvs["WARNING"].set("No saved calibration for this material: run Update Constants")
+                return
+            engine.import_constants(doc["constants"])
+            self._publish_constants_snapshot()
+            self.pvs["WARNING"].set(
+                f"Calibration reloaded from the Update Constants of {doc.get('fitted_local', path.stem)}"[:255])
+            log.info("reloaded fitter constants from %s", path)
+        except Exception as exc:  # noqa: BLE001 - a bad file must not stop the fitter
+            self.pvs["WARNING"].set(f"Saved calibration not reloaded: {exc}"[:255])
+
+    def _save_constants(self, result):
+        """After a successful Update Constants: one new file (never overwrites)."""
+        if not self.constants_dir:
+            return ""
+        try:
+            path = CS.save(self.constants_dir, self.holder.engine.export_constants(), result)
+            return f"; saved {path.name}"
+        except Exception as exc:  # noqa: BLE001 - the fit itself succeeded
+            return f"; NOT saved: {exc}"
+
     def _update_constants_worker(self):
         try:
             result = self.holder.engine.update_constants()
@@ -608,8 +644,9 @@ class FitterEpicsInterface:
                 note += f"; P={float(p):.2f}%"
             if r is not None:
                 note += f"; r={float(r):.3f}"
+            note += self._save_constants(result)
 
-            self.pvs["WARNING"].set(note)
+            self.pvs["WARNING"].set(note[:255])
 
         except Exception as exc:
             self.pvs["WARNING"].set(
@@ -916,7 +953,8 @@ class FitterEpicsInterface:
                 "",
             )
 
-        calibrated = str(source) == "fit"
+        # a reloaded calibration (import) is as good as a fresh Update Constants
+        calibrated = str(source) in ("fit", "imported")
         self.pvs["CALIBRATED"].set(
             1 if calibrated else 0
         )
@@ -1136,6 +1174,13 @@ def main(argv=None):
         action="store_true",
     )
     parser.add_argument(
+        "--constants-dir",
+        default=None,
+        help="save every Update Constants here and reload the newest at start "
+             "(the live start scripts pass the Genesis data root's folder; "
+             "simulated and test fitters leave it off)",
+    )
+    parser.add_argument(
         "--verbose",
         action="store_true",
     )
@@ -1232,6 +1277,7 @@ def main(argv=None):
         prefix=args.prefix,
         publish_host=DEFAULT_HOST,
         publish_port=args.publish_port,
+        constants_dir=args.constants_dir,
     )
 
     dispatcher = asyncio_dispatcher.AsyncioDispatcher()

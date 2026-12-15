@@ -214,7 +214,8 @@ def test_backfill_with_no_archive_leaves_the_buffer_empty(th, tmp_path):
 # -------------------------------------------------------------------- device
 def _device(th, tmp_path, now):
     settings = yaml.safe_load(SETTINGS.read_text())["trend_history"]
-    settings = dict(settings, backfill=False, archive_path=str(tmp_path))
+    settings = dict(settings, backfill=False, archive_path=str(tmp_path),
+                    restart_cache_dir=str(tmp_path / "cache"))      # never the lab's cache
     dev = th.Device("UNH:GEN:HIST", settings)
     dev.clock = lambda: now
     return dev
@@ -241,7 +242,8 @@ def test_device_publishes_every_configured_array(th, tmp_path):
     assert recs["PRESS:Pump_Torr"].value[-1] == pytest.approx(0.750062)       # mbar -> Torr
     assert recs["SHELLS:TIME"].EGU == "min" and len(recs["SHELLS:TIME"].value) == 1920   # 2 days at 90 s
     assert recs["Hist_Backfilled"].value == dev.backfilled > 0
-    assert recs["Hist_Sources"].value == 37                                     # 33 + the magnet supply
+    # 33 + the magnet supply + the two vapour temperatures (Cell_PI was already trended)
+    assert recs["Hist_Sources"].value == 39
     assert {"MAGNET:FIELD", "MAGNET:CURRENT", "MAGNET:TIME"} <= set(recs)
     assert {"LEVEL:Magnet_LI", "LEVEL:Fridge_LI", "FLOW:SepFlow_SLM", "FLOW:LPump_SLM",
             "FLOW:RPump_SLM", "PRESS:Mano_PI", "PRESS:Pump_Torr_NOW", "PRESS:OVC_Torr_NOW"} <= set(recs)
@@ -391,3 +393,258 @@ def test_simulated_time_comes_from_the_time_pv(th, tmp_path):
     assert recs["MAG:T_REF"].value == NOON + 450.0
     assert list(v[-3:]) == [300.0, 250.0, 200.0]      # no NaN gaps between the ticks
     assert t[-1] == 0 and t[-2] == pytest.approx(-3.75) and t[-3] == pytest.approx(-7.5)
+
+
+# ------------------------------------------------- sums and the baseline
+def _sum_group(th, baseline=True):
+    src = th.Source("H_mW", "X:L + X:R", scale=59.5, egu="mW", parts=("X:L", "X:R"), baseline=baseline)
+    return th.Group("F", [src], 600, 10)
+
+
+def test_sum_adds_its_parts_then_scales(th):
+    g = _sum_group(th)
+    g.update("H_mW", 4.0, part=0)
+    assert math.isnan(g.latest["H_mW"])                    # NaN while any part is
+    g.update("H_mW", 5.0, part=1)
+    assert g.latest["H_mW"] == pytest.approx(9.0 * 59.5)
+    g.sample(NOON)
+    assert g.buffer.ordered()[1][0][-1] == pytest.approx(535.5)
+    g.update("H_mW", type("ca_nothing", (), {"ok": False})(), part=1)   # a part drops out
+    assert math.isnan(g.latest["H_mW"])
+
+
+def test_sum_backfills_from_its_parts_archives(th, tmp_path):
+    g = _sum_group(th)
+    now = NOON
+    write_archive(tmp_path, "X:L", [(now - 300 + 30 * k, 4.0) for k in range(10)])
+    write_archive(tmp_path, "X:R", [(now - 200 + 30 * k, 6.0) for k in range(7)])
+    g.backfill(tmp_path, now, max_hold=120)
+    t, v = g.buffer.ordered()
+    col = dict(zip(np.round(t - now), v[0]))
+    # NaN until both parts have rows, so the history starts with R's first row
+    assert t[0] == pytest.approx(now - 200) and -250 not in col
+    assert col[-200] == pytest.approx(595.0) and col[-10] == pytest.approx(595.0)
+    assert g.latest["H_mW"] == pytest.approx(595.0)       # until the monitors' first updates
+
+
+def test_baseline_and_the_change_from_it(th):
+    g = _sum_group(th)
+    assert math.isnan(g.delta("H_mW")) and np.all(np.isnan(g.base_line("H_mW")))
+    g.update("H_mW", 4.0, part=0)
+    g.update("H_mW", 5.0, part=1)
+    assert g.set_base_now("H_mW") == pytest.approx(535.5)
+    g.update("H_mW", 6.0, part=1)                          # +1 slm: +59.5 mW
+    assert g.delta("H_mW") == pytest.approx(59.5)
+    line = g.base_line("H_mW")
+    assert len(line) == g.buffer.capacity and np.all(line == np.float32(535.5))
+    g.set_base("H_mW", float("nan"))
+    assert math.isnan(g.delta("H_mW"))
+
+
+def test_sum_settings_are_checked(th):
+    with pytest.raises(ValueError, match="no pv or unit_pv"):
+        th.parse_groups({"groups": {"F": {"sources": {"H": {"pvs": ["X:L"], "pv": "X:L"}}}}})
+    with pytest.raises(ValueError, match="baseline is for sums"):
+        th.parse_groups({"groups": {"F": {"sources": {"H": {"pv": "X:L", "baseline": True}}}}})
+    (g,) = th.parse_groups({"groups": {"F": {"sources": {"H": {"pvs": ["X:L", "X:R"], "scale": 2}}}}})
+    assert g.sources[0].parts == ("X:L", "X:R") and g.sources[0].pv == "X:L + X:R"
+
+
+def test_boil_off_heat_is_the_total_roots_flow_only(th):
+    """Elena Long (2026-12-08): heat from the total Roots flow, never the separator."""
+    settings = yaml.safe_load(SETTINGS.read_text())["trend_history"]
+    flow = next(g for g in th.parse_groups(settings) if g.name == "FLOW")
+    heat = next(s for s in flow.sources if s.key == "Roots_mW")
+    assert heat.parts == ("UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM", "UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM")
+    assert not any("SEP" in pv for pv in heat.parts)
+    assert heat.scale == 59.5 and heat.egu == "mW" and heat.baseline
+
+
+def test_device_serves_the_heat_and_its_baseline(th, tmp_path):
+    import asyncio
+    dev = _device(th, tmp_path, NOON)
+    dev._started = True
+    flow = next(g for g in dev.groups if g.name == "FLOW")
+    heat = next(s for s in flow.sources if s.key == "Roots_mW")
+    left, right = dev._callback(flow, heat, 0, heat.parts[0]), dev._callback(flow, heat, 1, heat.parts[1])
+    left(4.0)
+    right(5.0)
+    assert asyncio.run(dev.do_reads())
+    recs = th._stub.builder.records
+    assert recs["FLOW:Roots_mW_NOW"].value == pytest.approx(535.5)
+    assert recs["FLOW:Roots_mW"].value[-1] == pytest.approx(535.5)
+    assert math.isnan(recs["FLOW:Roots_mW_DELTA"].value)
+    recs["FLOW:Roots_mW_SET_BASE"].on_update(1)            # the Set baseline button
+    assert recs["FLOW:Roots_mW_BASE"].value == pytest.approx(535.5)
+    right(6.0)
+    asyncio.run(dev.do_reads())
+    assert recs["FLOW:Roots_mW_DELTA"].value == pytest.approx(59.5)
+    assert np.all(recs["FLOW:Roots_mW_BASE_LINE"].value == np.float32(535.5))
+    recs["FLOW:Roots_mW_BASE"].on_update(500.0)             # a typed baseline
+    assert recs["FLOW:Roots_mW_DELTA"].value == pytest.approx(95.0)
+    recs["FLOW:Roots_mW_SET_BASE"].on_update(0)             # only a 1 sets it
+    assert flow.base["Roots_mW"] == pytest.approx(500.0)
+    # every monitored PV is counted once, the Roots flows included
+    assert recs["Hist_Sources"].value == len(th.monitored_pvs(dev.groups))
+
+
+# ---------------------------------------------------------------- restart cache
+# Elena Long (2026-12-09): the Polarization (POL) and magnet field (MAGNET)
+# plots come back after a restart from a small cache of their own window,
+# rewritten in place; nothing else changes.
+
+def test_only_pol_and_magnet_use_the_restart_cache():
+    cfg = yaml.safe_load(SETTINGS.read_text())["trend_history"]
+    cached = {name for name, spec in cfg["groups"].items() if (spec or {}).get("restart_cache")}
+    assert cached == {"POL", "MAGNET"}
+    assert not Path(cfg["restart_cache_dir"]).is_absolute()          # under the data root
+
+
+def _cache_device(th, tmp_path, now, **extra):
+    settings = {"archive_path": str(tmp_path / "archive"), "channels": ["None"],
+                "restart_cache_dir": str(tmp_path / "cache"), "window": 3600, "interval": 12,
+                "groups": {"POL": {"restart_cache": True,
+                                   "sources": {"P_FIT": "UNH:GEN:SSRF:FIT:P_FIT",
+                                               "Q_FIT": "UNH:GEN:SSRF:FIT:Q_FIT"}},
+                           "MAG": {"sources": {"M1_TI": "UNH:GEN:CRYO:MAG:M1_TI"}}}}
+    settings.update(extra)
+    (tmp_path / "archive").mkdir(exist_ok=True)
+    dev = th.Device("UNH:GEN:HIST", dict(settings, backfill=False))
+    dev.clock = lambda: now
+    return dev
+
+
+def test_restart_cache_round_trip_keeps_the_window_and_marks_the_gap(th, tmp_path):
+    import asyncio
+    dev = _cache_device(th, tmp_path, NOON)
+    pol = dev.groups[0]
+    for k in range(50):                                   # 10 min of samples, 12 s apart
+        pol.update("P_FIT", 40.0 + k * 0.1)
+        pol.update("Q_FIT", 10.0)
+        pol.sample(NOON - 600 + 12 * k)
+    dev._started = True
+    assert asyncio.run(dev.do_reads())                    # first tick writes the cache
+    path = tmp_path / "cache" / "POL.npz"
+    assert path.exists() and not (tmp_path / "cache" / "MAG.npz").exists()   # only cached groups
+    size = path.stat().st_size
+
+    # "restart" 5 min later: a new device loads the window, the downtime is a gap
+    later = NOON + 300
+    dev2 = _cache_device(th, tmp_path, later)
+    dev2.load_caches()
+    g = dev2.groups[0]
+    t, v = g.buffer.ordered()
+    assert dev2.backfilled == g.buffer.count >= 50
+    assert v[0][0] == pytest.approx(40.0) and v[1][0] == 10.0
+    g.update("P_FIT", 45.0); g.update("Q_FIT", 11.0)
+    g.sample(later)
+    rel, cols = g.arrays(later)
+    assert cols[0][-1] == 45.0 and np.isnan(cols[0][-2])           # the gap before 'now'
+
+    # the cache is rewritten in place, one window: it does not grow
+    for k in range(400):
+        g.sample(later + 12 * (k + 1))
+    dev2._cache_saved = -math.inf
+    dev2.save_caches(later + 5000)
+    assert path.stat().st_size <= size * 6 and len(list((tmp_path / "cache").iterdir())) == 1
+
+
+def test_restart_cache_drops_samples_older_than_the_window(th, tmp_path):
+    dev = _cache_device(th, tmp_path, NOON)
+    pol = dev.groups[0]
+    pol.update("P_FIT", 1.0); pol.update("Q_FIT", 2.0)
+    pol.sample(NOON - 100)
+    dev.save_caches(NOON)
+    dev2 = _cache_device(th, tmp_path, NOON + 4000)                 # window is 3600 s
+    dev2.load_caches()
+    assert dev2.groups[0].buffer.count == 0
+
+
+def test_restart_cache_ignores_a_foreign_or_missing_file(th, tmp_path):
+    dev = _cache_device(th, tmp_path, NOON)
+    dev.load_caches()                                               # no file yet
+    assert dev.backfilled == 0
+    (tmp_path / "cache").mkdir(exist_ok=True)
+    (tmp_path / "cache" / "POL.npz").write_bytes(b"not a cache")
+    dev.load_caches()
+    assert dev.backfilled == 0
+    other = _cache_device(th, tmp_path, NOON, groups={"POL": {"restart_cache": True, "sources": {
+        "P_AREA": "UNH:GEN:SSRF:FIT:P_AREA"}}})
+    other.groups[0].update("P_AREA", 3.0); other.groups[0].sample(NOON - 50)
+    other.save_caches(NOON)                                         # a POL with other sources
+    dev.load_caches()
+    assert dev.backfilled == 0
+
+
+def test_simulated_time_never_touches_the_restart_cache(th, tmp_path):
+    dev = _cache_device(th, tmp_path, NOON, time_pv="UNH:GEN:SIM:SIM_TIME")
+    assert dev.cache_dir is None
+    dev.save_caches(NOON)
+    assert not (tmp_path / "cache").exists()
+
+
+def test_relative_cache_dir_is_under_the_data_root(th, monkeypatch, tmp_path):
+    monkeypatch.setenv("GENESIS_DATA_ROOT", str(tmp_path / "data"))
+    assert th.resolve_cache_dir("cache/trend_history") == (tmp_path / "data" / "cache" / "trend_history").resolve()
+    assert th.resolve_cache_dir(str(tmp_path / "x")) == tmp_path / "x"
+
+
+# ------------------------------------------------------ vapour-pressure temperature
+# Elena Long (2026-12-10): the fridge thermometry plots show the vapour-pressure
+# temperature (the readout's rule: Manometer-Hi above 5 Torr, Manometer-Lo
+# below, the other when the picked one has none), live and back-filled.
+
+HI_T, HI_K, LO_K = ("UNH:GEN:CRYO:CELL:Cell_PI", "UNH:GEN:CRYO:CELL:Cell_VapT",
+                    "UNH:GEN:CRYO:VAC:LOW:Mano_VapT")
+
+
+def _vapor_group(th):
+    (g,) = th.parse_groups({"window": 3600, "interval": 10, "groups": {"FRIDGE": {"sources": {
+        "VapT": {"vapor": {"hi_torr": HI_T, "hi_kelvin": HI_K, "lo_kelvin": LO_K}, "egu": "K"}}}}})
+    return g
+
+
+def test_fridge_group_has_the_vapour_temperature():
+    cfg = yaml.safe_load(SETTINGS.read_text())["trend_history"]
+    assert cfg["groups"]["FRIDGE"]["sources"]["VapT"]["vapor"] == {
+        "hi_torr": HI_T, "hi_kelvin": HI_K, "lo_kelvin": LO_K}
+
+
+def test_vapour_source_live_follows_the_readout_rule(th):
+    from genesis_common.its90_helium import choose_vapor
+    g = _vapor_group(th)
+    (s,) = g.sources
+    assert s.vapor and s.parts == (HI_T, HI_K, LO_K) and s.has_now
+    for hi_torr, hi_k, lo_k in ((68.9, 2.446, float("nan")), (3.0, 1.70, 1.62), (3.0, 1.70, float("nan")),
+                                (8.0, float("nan"), 1.95), (float("nan"), float("nan"), float("nan"))):
+        for i, v in enumerate((hi_torr, hi_k, lo_k)):
+            g.update("VapT", v, i)
+        want = choose_vapor(hi_torr, hi_k, lo_k)[0]
+        got = g.latest["VapT"]
+        assert (math.isnan(want) and math.isnan(got)) or got == want
+
+
+def test_vapour_source_backfills_sample_by_sample(th, tmp_path):
+    now = NOON
+    # Manometer-Hi above 5 Torr for the first half hour, then below
+    write_archive(tmp_path, HI_T, [(now - 3600, 40.0), (now - 1800, 3.0)])
+    write_archive(tmp_path, HI_K, [(now - 3600, 2.30), (now - 1800, 1.75)])
+    write_archive(tmp_path, LO_K, [(now - 1800, 1.60)])               # Lo only in range later
+    g = _vapor_group(th)
+    assert g.backfill(tmp_path, now, 7200) > 0
+    t, v = g.buffer.ordered()
+    early, late = v[0][t < now - 1800], v[0][t >= now - 1800]
+    assert np.all(early == 2.30)                                      # Hi above 5 Torr
+    assert np.all(late == 1.60)                                       # Lo below
+    assert g.latest["VapT"] == 1.60
+
+
+def test_vapor_column_matches_choose_vapor(th):
+    from genesis_common.its90_helium import choose_vapor
+    nan = float("nan")
+    rows = [(68.9, 2.4, nan), (3.0, 1.7, 1.6), (3.0, 1.7, nan), (8.0, nan, 1.9), (nan, nan, 1.5), (nan, nan, nan)]
+    cols = [np.asarray(c, float) for c in zip(*rows)]
+    got = th.vapor_column(*cols)
+    for r, value in zip(rows, got):
+        want = choose_vapor(*r)[0]
+        assert (math.isnan(want) and math.isnan(value)) or value == want

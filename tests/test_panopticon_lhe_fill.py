@@ -34,7 +34,9 @@ def test_magnet_fill_follows_the_level_and_the_fridge_fill_the_thermometers():
         assert {r.get("prop_id") for r in by[n].iter("rule")} == {"y", "height", "visible"}
     script = by["Fridge_LHe_Fill"].find("scripts/script")
     pvs = [p.text for p in script.findall("pv_name")]
-    assert pvs[0] == "ca://UNH:GEN:CRYO:VAC:LOW:Mano_VapT"
+    # the vapour-pressure temperature from either manometer (its90_helium.choose_vapor)
+    assert pvs[:3] == ["ca://UNH:GEN:CRYO:CELL:Cell_PI", "ca://UNH:GEN:CRYO:CELL:Cell_VapT",
+                       "ca://UNH:GEN:CRYO:VAC:LOW:Mano_VapT"]
     assert "ca://UNH:GEN:CRYO:MAG:T1_TI" in pvs and "ca://UNH:GEN:CRYO:FRIDGE:F11_TI" in pvs
     shade = lambda n: tuple(by[n].find("background_color/color").get(k) for k in ("red", "green", "blue"))
     assert shade("Magnet_LHe_Fill_Bore") != shade("Fridge_LHe_Fill")

@@ -48,21 +48,86 @@ def _r_from_P(P):
 FULL_FIT_R_MAX = 4.0             # widen the full-fit r upper bound 3.0 -> 4.0 (P ceiling 61.5% -> 71.4%)
 FULL_FIT_R0 = _r_from_P(0.20)    # full-fit r initial guess = r at P = 20%  (~1.356)
 
+# Signal polarity (Elena Long, 2026-12-09): the JLab PyNMR's line comes out upside down compared
+# with the LabVIEW DAQ's (every voltage x -1).  The vendored full fit bounds ``scale`` to [0, 0.02],
+# so a flipped line could only be fitted by pinning the phase at its bound: on the recorded
+# 2026-06-17 day x(-1), Update Constants read the P = +47% plateau as -8.9% and the line fits as
+# ~+6%.  ``scale`` may now be negative (same magnitude bound): its sign is the signal's polarity,
+# fitted once by Update Constants and held by every per-line fit, which keep scale fixed.  The
+# per-line fits, the area CC (= P / area, negative with a flipped line), the hole-burn and the
+# frequency-hop fits all use scale linearly, so they need nothing else.
 _orig_fitter_spec = fd.fitter_spec
 
 
 def _fitter_spec_wide_r(model, with_cube, centfreq, phase_lim=2.5):
-    """Wrap the vendored fitter_spec to raise the r upper bound to FULL_FIT_R_MAX. fit_signal looks
-    up ``fitter_spec`` in the fit_deuterons module globals at call time, so replacing that attribute
-    (below) transparently widens the bound for the full open fit."""
+    """Wrap the vendored fitter_spec: raise the r upper bound to FULL_FIT_R_MAX and let scale take
+    either sign (lower bound -upper).  fit_signal looks up ``fitter_spec`` in the fit_deuterons
+    module globals at call time, so replacing that attribute (below) changes the full open fit."""
     func, names, p0, lo, hi = _orig_fitter_spec(model, with_cube, centfreq, phase_lim=phase_lim)
+    lo, hi = list(lo), list(hi)
     if "r" in names:
-        hi = list(hi)
         hi[names.index("r")] = FULL_FIT_R_MAX
+    if "scale" in names:
+        k = names.index("scale")
+        lo[k] = -abs(hi[k])
     return func, names, p0, lo, hi
 
 
 fd.fitter_spec = _fitter_spec_wide_r
+
+#: Update Constants tries the line both ways: scale >= 0 and scale <= 0 (the signal's polarity),
+#: each with r free on either side of 1 (P of either sign; fit_signal_fast scans both r basins).
+#: These quick fits (constants at the preset, cubic profiled out, ~0.1 s) rank the two; the slow
+#: full open fit then starts from the better one -- and from the other too when they are within
+#: FULL_FIT_TIE_DCHI2 (near P = 0, where the two look alike).  Without the negative-P start, a
+#: negatively polarized plateau (P = -47%) calibrated as +8.6% with scale stuck at its bound.
+FULL_FIT_TIE_DCHI2 = 25.0
+
+
+def _quick_fit(freqs, avg, model, centfreq, preset, sign):
+    """Fast fit of ``avg`` with the preset constants, scale restricted to ``sign``; (SSR, params)."""
+    base = {k: float(preset[k]) for k in BASE_KEYS[model] if k != "phase"}
+    base["omegD"] = centfreq
+    base["phase"] = float(np.deg2rad(preset.get("phase_deg", 0.0)))
+    fm = dm.FastModel(freqs, base, model, with_cube=True)
+    s0 = sign * abs(base["scale"])
+    res = fd.fit_signal_fast(fm, avg, dict(base, r=FULL_FIT_R0, scale=s0), None,
+                             free=("r", "scale", "phase"),
+                             p0_override={"r": FULL_FIT_R0, "scale": s0, "phase": base["phase"]},
+                             bounds_override={"r": (1.0 / FULL_FIT_R_MAX, FULL_FIT_R_MAX),
+                                              "scale": (0.0, np.inf) if sign > 0 else (-np.inf, 0.0),
+                                              "phase": (-fd.PHASE_LIM, fd.PHASE_LIM)})
+    return float(np.sum(np.asarray(res["resid"], float) ** 2)), res["params"]
+
+
+def full_fit_both_ways(freqs, avg, model, centfreq, preset):
+    """The Update Constants full open fit, started from the better polarity (and from both when
+    they are too close to call); keeps the lowest residual sum of squares.
+
+    Args: freqs (MHz), avg (the averaged baseline-subtracted line, as received), model
+    ('double'/'single'), centfreq (MHz), preset (the material's dm.MATERIALS entry).
+    Returns: the fd.fit_signal result dict, plus ``seed`` = (scale sign, r0) it started from.
+    """
+    quick = sorted(((*_quick_fit(freqs, avg, model, centfreq, preset, sign), sign) for sign in (1, -1)),
+                   key=lambda q: q[0])
+    dof = max(1, len(avg) - 3 - 4)
+    var = quick[0][0] / dof
+    tie = var > 0 and (quick[1][0] - quick[0][0]) / var < FULL_FIT_TIE_DCHI2
+    _func, names, _p0, lo, hi = fd.fitter_spec(model, True, centfreq, phase_lim=fd.PHASE_LIM)
+    k_scale = names.index("scale")
+    best = None
+    for ssr_q, params, sign in (quick if tie else quick[:1]):
+        p0 = fd.preset_to_p0(names, preset, centfreq)
+        r0 = float(np.clip(params["r"], lo[names.index("r")], hi[names.index("r")]))
+        p0["r"] = r0
+        p0["scale"] = sign * min(abs(params["scale"]) or abs(p0["scale"]), hi[k_scale])
+        p0["phase"] = float(params["phase"])
+        res = fd.fit_signal(freqs, avg, model, True, centfreq=centfreq,
+                            p0_override=p0, phase_lim=fd.PHASE_LIM)
+        ssr = float(np.sum(np.asarray(res["resid"], float) ** 2))
+        if np.isfinite(ssr) and (best is None or ssr < best[0]):
+            best = (ssr, dict(res, seed=(sign, r0)))
+    return best[1]
 
 # ---------------------------------------------------------------------------
 # Small pure helpers copied VERBATIM from main_fit.py (commit 32e75b5) so this
@@ -299,11 +364,8 @@ class FitEngine:
         # Seed the full open fit the McClellan way (preset_to_p0): omegD from the window centre
         # (data-driven -- field-specific), r=1.5, and every other constant from the material's
         # historical preset. curve_fit then floats them all from that starting point.
-        _func, names, _p0, _lo, _hi = fd.fitter_spec(model, True, centfreq, phase_lim=fd.PHASE_LIM)
-        p0_override = fd.preset_to_p0(names, dm.MATERIALS[preset_name], centfreq)
-        p0_override["r"] = FULL_FIT_R0          # seed r at P=20% (not the generic 1.5), per request
-        res = fd.fit_signal(freqs, avg, model, True, centfreq=centfreq,
-                            p0_override=p0_override, phase_lim=fd.PHASE_LIM)
+        # r seeded at P = +/-20% (not the generic 1.5), scale at either sign: full_fit_both_ways.
+        res = full_fit_both_ways(freqs, avg, model, centfreq, dm.MATERIALS[preset_name])
         p = res["params"]
         area, _flat, _c = wing_area(avg, freqs, nwing_for(span, len(freqs)))
         CC = (res["P"] / area) if area else np.nan
@@ -352,6 +414,7 @@ class FitEngine:
             self.const_source = "fit"
         return dict(P=100 * res["P"], Q=100 * dm.ratio_Q(p["r"]), r=p["r"],
                     CC=CC, red_chisq=res.get("red_chisq"), n_avg=n_avg,
+                    polarity=1 if p["scale"] >= 0 else -1,
                     params={k: float(p[k]) for k in p})
 
     # -- per-line fit --------------------------------------------------------
