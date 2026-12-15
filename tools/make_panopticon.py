@@ -227,10 +227,17 @@ def tank(pv, x, y, w, h, lo, hi, name=None):
             f"<fill_color>{col(LHE_BLUE)}</fill_color><empty_color>{col(GREY_FILL)}</empty_color></widget>")
 
 
-def led(pv, x, y, size=16):
+def led(pv, x, y, size=16, *, valid_pv=None):
+    visibility = ""
+    if valid_pv:
+        visibility = ('<visible>false</visible><rules>'
+                      '<rule name="Fresh readback only" prop_id="visible" out_exp="false">'
+                      '<exp bool_exp="pv0 == 1 &amp;&amp; pvSev0 == 0"><value>true</value></exp>'
+                      '<exp bool_exp="!(pv0 == 1 &amp;&amp; pvSev0 == 0)"><value>false</value></exp>'
+                      f'<pv_name>ca://{valid_pv}</pv_name></rule></rules>')
     return (f'<widget type="led" version="2.0.0"><name>{_name("Led")}</name>'
             f"<pv_name>ca://{pv}</pv_name><x>{x}</x><y>{y}</y><width>{size}</width>"
-            f"<height>{size}</height></widget>")
+            f"<height>{size}</height>{visibility}</widget>")
 
 
 def open_button(text, bob, x, y, w=110, h=28, name=None, target="tab"):
@@ -1429,8 +1436,8 @@ def microwaves():
     w.append(field("Source power", f"{MW}:SRC:MW_PWRI", 1605, 602, 140, 11, prec=1))
     w.append(field("UCA voltage", f"{MW}:PS:VMEAS", 1751, 602, 140, 11, prec=3))
     w.append(field("UCA output", f"{MW}:PS:OUTPUT_RBV", 1459, 642, 140, 11))
-    w.append(label("RF on", 1605, 642, 80, 15, 9, False, MUTED))
-    w.append(led(f"{MW}:SUP:RFActual", 1605, 660, 18))
+    w.append(label("RF state", 1605, 642, 80, 15, 9, False, MUTED))
+    w.append(led(f"{MW}:SUP:RFActual", 1605, 660, 18, valid_pv=f"{MW}:SUP:RFValid"))
     w.append(update(f"{MW}:SUP:RFState", 1627, 657, 118, 21, 11, True))
     w.append(label("RF permissive", 1751, 642, 120, 15, 9, False, MUTED))
     w.append(led(f"{MW}:SUP:RFPermissive", 1751, 660, 18))

@@ -211,11 +211,16 @@ def ask(command):
         s.sendall((command + "\n").encode())
         return f.readline(4096).decode().strip()
 
+usb = ask("USB?")
 identity = ask("*IDN?")
 state = ask("READ?")
 
+print("USB? ->", usb)
 print("*IDN? ->", identity)
 print("READ? ->", state)
+
+if usb != "1":
+    sys.exit("[STOP] Vaunix USB device unavailable or shim lacks USB monitoring")
 
 if not identity.endswith(",HARDWARE"):
     sys.exit(
