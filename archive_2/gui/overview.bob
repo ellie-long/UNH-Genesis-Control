@@ -443,6 +443,7 @@
       <item>UNH:GEN:CRYO:VAC:LOW:Mano_VapT</item>
       <item>UNH:GEN:CRYO:VAC:OVC_PI</item>
       <item>UNH:GEN:CRYO:VAC:Pump_PI</item>
+      <item>UNH:GEN:CRYO:VAC:Pump_Unit</item>
       <item>UNH:GEN:CRYO:FRIDGE:LHE:Fridge_LI</item>
       <item>UNH:GEN:CRYO:FRIDGE:LHE:Fridge_Raw</item>
       <item>UNH:GEN:CRYO:MAG:LHE:Magnet_LI</item>

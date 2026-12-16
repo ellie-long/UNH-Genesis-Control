@@ -92,7 +92,7 @@ else
     echo "[OK]   magnet control from Phoebus enabled"
 fi
 
-step "2. Cryo stack (19 IOCs, Pi bridges, cryo archiver)"
+step "2. Cryo stack (18 IOCs, Pi bridges)"
 timeout 400 ./scripts/cryo_physical.sh start 2>&1 | grep -E "PASS|FAIL|WARN|READY|UP\]" | tail -8
 
 step "3. Trend history (CA 5130)"
@@ -130,10 +130,19 @@ step "6. Archiver (read-only): Ben's archive_2"
 # Elena Long (2026-12-14): Ben's archive_2 supersedes Utsav's master archiver
 # (archive.master_service), which is no longer started (Ells).  Cryo,
 # microwave, magnet and ssRF CSVs every 60 s, and the ssRF burn waveforms, in
-# the Genesis data folder; headless here, its viewer opens on demand.  The
-# cryo and microwave stacks' own archivers still run inside their stacks.
-"$PY" archive_2/run.py all start --no-gui 2>&1 | sed 's/^/[archive_2] /'
-echo "          its viewer: $ROOT/archive_2/gui/open_archive.sh"
+# the Genesis data folder; headless here, its viewer opens on demand.  Since
+# Ben's PR #6 the cryo and microwave stacks' own archivers do not run either;
+# the Panopticon's trends refill from archive_2.  A recorder that fails is
+# reported loudly, here and at the end, but the rest still starts (Elena Long,
+# 2026-12-15): the cryo, magnet and microwave controls matter more than the record.
+archive_failed=0
+if "$PY" "$ROOT/archive_2/run.py" all start --no-gui 2>&1 | sed 's/^/[archive_2] /'; then
+    echo "          its viewer: $ROOT/archive_2/gui/open_archive.sh"
+else
+    archive_failed=1
+    echo "[FAIL] archive_2 did not start every recorder: that data is NOT being recorded."
+    echo "       Check: $PY $ROOT/archive_2/run.py all status   (logs in the Genesis data folder)"
+fi
 
 if ((want_pynmr)); then
     step "7. PyNMR (conda env $PYNMR_CONDA_ENV)"
@@ -162,7 +171,8 @@ fi
 
 if ((want_phoebus)); then
     step "8. Phoebus: the Panopticon"
-    if pgrep -f "product-5.0.5.jar" >/dev/null; then echo "[UP] already open"; else
+    # the Panopticon itself, not any Phoebus (archive_2's viewer is one too; Ben, PR #6)
+    if pgrep -f "[p]anopticon_live.ini" >/dev/null; then echo "[UP] already open"; else
         # in a screen session so it outlives this terminal
         screen -dmS genesis-phoebus bash -c "cd '$ROOT' && java -jar '$PHOEBUS_JAR' -settings configs/phoebus/panopticon_live.ini -resource 'file://$ROOT/gui/genesis_panopticon.bob' >> '$HOME/phoebus_live.log' 2>&1"
         echo "[STARTED] the Panopticon opens in ~20 s"
@@ -197,6 +207,11 @@ fi
 
 step "Running now"
 genesis_sessions | sed 's/^/  /'
-"$PY" archive_2/run.py all status 2>&1 | sed 's/^/  archive_2 /'
+"$PY" "$ROOT/archive_2/run.py" all status 2>&1 | sed 's/^/  archive_2 /'
 echo
 echo "Stop everything (and copy the data) with: $ROOT/start_cooldown/stop.sh"
+if ((archive_failed)); then
+    echo
+    echo "[FAIL] archive_2 did not start every recorder (step 6): data is NOT being recorded."
+    exit 1
+fi

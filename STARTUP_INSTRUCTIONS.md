@@ -92,7 +92,7 @@ mkdir -p logs
 
 ## 3. Start everything, in this order
 
-**1. Cryo stack** (19 read-only IOCs, the Pi bridges, the cryo archiver):
+**1. Cryo stack** (18 read-only IOCs and the Pi bridges; its own archiver no longer runs, `archive_2` records instead):
 ```bash
 ./scripts/cryo_physical.sh start      # ends with "CRYO STACK READY"
 ```

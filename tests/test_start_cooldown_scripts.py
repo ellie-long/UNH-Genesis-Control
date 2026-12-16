@@ -68,7 +68,11 @@ def test_every_script_parses():
 @pytest.mark.parametrize("action", ["start", "stop"])
 @pytest.mark.parametrize("recorder_result", [0, 1])
 def test_subsystem_archive_commands_and_failures(tmp_path, action, recorder_result):
-    """Exercise the actual shell steps without touching recorders or hardware."""
+    """Exercise the actual shell steps without touching recorders or hardware.
+
+    Ben (PR #6); fitted to the current step names (Elena Long, 2026-12-15): a
+    recorder failure is a loud [FAIL] and archive_failed=1 (each script exits 1
+    at its end), and the rest of the start-up or shutdown still runs."""
     genesis = tmp_path / "Genesis checkout"
     (genesis / "archive_2").mkdir(parents=True)
     marker = genesis / "arguments.txt"
@@ -79,23 +83,24 @@ def test_subsystem_archive_commands_and_failures(tmp_path, action, recorder_resu
     )
     text = (ROOT / "start_cooldown" / f"{action}.sh").read_text()
     if action == "start":
-        block = text.split('step "6. Subsystem archivers', 1)[1]
-        block = 'step "6. Subsystem archivers' + block.split("if ((want_pynmr)); then", 1)[0]
+        block = text.split('step "6. Archiver', 1)[1]
+        block = 'step "6. Archiver' + block.split("if ((want_pynmr)); then", 1)[0]
     else:
-        block = text.split('step "3. Subsystem archivers', 1)[1]
-        block = 'step "3. Subsystem archivers' + block.split('step "4. Cryo stack"', 1)[0]
-        block += '\necho CONTINUED_HARDWARE_SHUTDOWN\nexit "$archive_failed"\n'
+        block = text.split('step "3. Archiver', 1)[1]
+        block = 'step "3. Archiver' + block.split('step "4. Cryo stack"', 1)[0]
+    block += '\necho CONTINUED_AFTER_ARCHIVER\nexit "$archive_failed"\n'
     env = dict(os.environ, ROOT=str(genesis), PY=sys.executable)
     result = subprocess.run(
         ["bash", "-c", 'set -uo pipefail\nstep() { :; }\n' + block],
         env=env, capture_output=True, text=True, timeout=10,
     )
-    assert marker.read_text() == f"all|{action}"  # startup allows the automatic GUI
+    # start-up is headless: the viewer opens on demand (Ells, 2026-12-14)
+    assert marker.read_text() == ("all|start|--no-gui" if action == "start" else "all|stop")
     assert result.returncode == recorder_result
-    if recorder_result:
-        assert "[FAIL]" in result.stdout
-    if action == "stop":
-        assert "CONTINUED_HARDWARE_SHUTDOWN" in result.stdout
+    assert ("[FAIL]" in result.stdout) == bool(recorder_result)
+    assert "CONTINUED_AFTER_ARCHIVER" in result.stdout
+    # and each whole script reports it again at its end with exit 1
+    assert re.search(r'if \(\(archive_failed\)\); then.*?exit 1\nfi\n*$', text, re.S)
 
 
 def test_legacy_logging_is_not_started_or_required_for_hardware_readiness():
@@ -109,8 +114,13 @@ def test_legacy_logging_is_not_started_or_required_for_hardware_readiness():
     assert "manager_put archiver 1" not in microwave
     assert "enable_archiver" not in microwave
     assert "UNH:GEN:Archive_Status" not in microwave
-    for name in ("start", "stop"):
-        assert "archive.master_service" not in (ROOT / "start_cooldown" / f"{name}.sh").read_text()
+    # start.sh never starts the master archiver; stop.sh only stops one left
+    # running from before the switch (Elena Long, 2026-12-15)
+    start = (ROOT / "start_cooldown/start.sh").read_text()
+    stop = (ROOT / "start_cooldown/stop.sh").read_text()
+    assert "-m archive.master_service" not in start
+    assert "master_service start" not in stop
+    assert 'if pgrep -f "archive[.]master_service" >/dev/null; then' in stop
 
 
 @pytest.mark.parametrize("open_display, launches", [("archive_2/gui/overview.bob", True),
@@ -290,10 +300,10 @@ def test_ben_archive_2_supersedes_the_master_archiver():
     # archiver left running from before the change
     start = (ROOT / "start_cooldown" / "start.sh").read_text(encoding="utf-8")
     stop = (ROOT / "start_cooldown" / "stop.sh").read_text(encoding="utf-8")
-    assert '"$PY" archive_2/run.py all start --no-gui' in start
+    assert '"$PY" "$ROOT/archive_2/run.py" all start --no-gui' in start
     assert "master_service start" not in start
     assert "archive_2/gui/open_archive.sh" in start
-    assert '"$PY" archive_2/run.py all stop' in stop
+    assert '"$PY" "$ROOT/archive_2/run.py" all stop' in stop
     assert "archive.master_service stop" in stop
     import yaml
     for sub in ("cryo", "microwave", "magnet", "ssrf"):

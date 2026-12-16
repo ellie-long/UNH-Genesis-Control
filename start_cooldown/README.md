@@ -141,9 +141,12 @@ recorder closes its files first. It supersedes Utsav's master archiver
 (Ells, 2026-12-14), which `start.sh` no longer starts; `stop.sh` still stops
 one left running from before. It writes one folder per subsystem (cryo,
 microwave, magnet, ssrf) in the Genesis data folder, every 60 s (Ells; the
-viewer can change the rate live), plus the ssRF burn waveforms. The cryo and
-microwave stacks keep their own archivers (the Panopticon's trends refill
-from the cryo archiver's files). Its viewer is not opened at start-up; open
+viewer can change the rate live), plus the ssRF burn waveforms. Since Ben's
+PR #6 (2026-12-15) the cryo and microwave stacks' own archivers do not run
+either: `archive_2` is the only recorder, and the Panopticon's trends refill
+from it (one point a minute). If a recorder does not start, `start.sh` says
+`[FAIL]` at step 6 and again at the end (and exits 1), but starts the rest;
+`stop.sh` likewise goes on with the shutdown. Its viewer is not opened at start-up; open
 it when wanted with
 `archive_2/gui/open_archive.sh`. `python archive_2/run.py all status` says
 whether its four recorders are up.
@@ -168,7 +171,8 @@ What comes back after a restart (2026-12-09):
 - **The fitter's calibration.** Each Update Constants is saved under
   `<data root>/archive/events/ssrf/fitter_constants`, and the fitter reloads
   the newest one for its material. Its warning line says which.
-- **The Panopticon's trends,** refilled from the cryo archiver's files.
+- **The Panopticon's trends,** refilled from `archive_2`'s files (and the
+  old cryo archiver's, from before 2026-12-15).
 - **The Polarization plot and the Magnet tab's field trend,** from the trend
   history's restart cache (`<data root>/cache/trend_history`, one small file
   each, rewritten every minute). The time Genesis was down shows as a gap.

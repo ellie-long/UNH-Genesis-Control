@@ -63,7 +63,8 @@ settings.yaml
     trend_history:
       module: logic_devices.trend_history
       delay: 1                  # loop period (s); samples are taken on this tick
-      archiver_settings: configs/target_physical/archiver/settings.yaml
+      archive_2: [cryo, magnet, microwave]   # Ben's archive_2 folders under the data root
+      archiver_settings: configs/target_physical/archiver/settings.yaml   # the old files
       max_hold: 900             # s, longest an archived value is held when back-filling
       window: 21600             # s, default history length per group
       interval: 12              # s, default sample interval
@@ -123,6 +124,18 @@ and converts every sample to ``to``: live from the unit PV's monitor, and in
 the back-fill from the unit PV's own archive (the unit in force at each
 sample).  Until the unit is known the values are NaN: a number in an unknown
 unit is not shown.
+
+Back-fill from Ben's archive_2 (Elena Long, 2026-12-15)
+-------------------------------------------------------
+Since Ben's PR #6 the cryo stack's own archiver (logic_devices/archiver.py) no
+longer runs: archive_2 is the only recorder (Ells).  ``archive_2: [cryo, ...]``
+names its subsystem folders under the Genesis data root; each holds one wide
+CSV per recorder start (``timestamp_utc`` in UTC ISO form, then one column per
+PV), a row every save interval (60 s).  The back-fill reads those, and still the
+old archiver's per-PV files (``archiver_settings``) for the days before the
+switch; rows from both are merged by time.  A file last written before the
+window is not opened.  Refilled stretches are one point a minute, held over
+the 12 s grid (well inside ``max_hold``); live samples are at full rate.
 """
 
 import csv
@@ -206,8 +219,26 @@ def read_archive(archive_path, pv: str, t0: float, t1: float) -> tuple[np.ndarra
     return t, np.asarray([to_float(x) for x in text], dtype=float)
 
 
+def _merged(parts) -> tuple[np.ndarray, list]:
+    """(times, texts) pairs from several archives as one time-sorted pair."""
+    parts = [(t, x) for t, x in parts if len(t)]
+    if not parts:
+        return np.empty(0), []
+    t = np.concatenate([p[0] for p in parts])
+    text = [v for p in parts for v in p[1]]
+    order = np.argsort(t, kind='stable')
+    return t[order], [text[i] for i in order]
+
+
 def read_archive_text(archive_path, pv: str, t0: float, t1: float) -> tuple[np.ndarray, list]:
-    """Archived (times, value texts) of ``pv``, as read_archive but not parsed."""
+    """Archived (times, value texts) of ``pv``, as read_archive but not parsed.
+
+    ``archive_path`` is the old archiver's folder, an Archive2, or a tuple of
+    those (their rows merged by time)."""
+    if isinstance(archive_path, Archive2):
+        return archive_path.text(pv, t0, t1)
+    if isinstance(archive_path, (tuple, list)):
+        return _merged(read_archive_text(a, pv, t0, t1) for a in archive_path)
     times, values = [], []
     day = datetime.fromtimestamp(t0).date() - timedelta(days=1)     # rows near midnight
     last = datetime.fromtimestamp(t1).date()
@@ -238,6 +269,14 @@ def read_unit_archive(archive_path, pv: str, t0: float, t1: float) -> tuple[np.n
     """Archived unit texts of ``pv`` for t0..t1, led by the last row before t0
     (a unit is written when it changes, so the one in force at t0 may be in an
     older day file).  Only files that exist are opened."""
+    if isinstance(archive_path, Archive2):
+        # every row repeats the unit: the last one in the day before t0 leads
+        t, text = archive_path.text(pv, t0 - 86400.0, t1)
+        before = np.flatnonzero(t < t0)
+        start = int(before[-1]) if len(before) else 0
+        return t[start:], text[start:]
+    if isinstance(archive_path, (tuple, list)):
+        return _merged(read_unit_archive(a, pv, t0, t1) for a in archive_path)
     t, text = read_archive_text(archive_path, pv, t0, t1)
     prefix = f"{safe_pv_name(pv)}_"
     first_day = datetime.fromtimestamp(t0).date()
@@ -260,6 +299,80 @@ def read_unit_archive(archive_path, pv: str, t0: float, t1: float) -> tuple[np.n
             i = keep[-1]
             return np.concatenate(([bt[i]], t)), [btext[i]] + list(text)
     return t, text
+
+
+def parse_archive_2_time(text: str) -> float | None:
+    """Epoch seconds of an archive_2 timestamp (UTC ISO, '...Z'), or None."""
+    try:
+        stamp = datetime.fromisoformat(text.strip().replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return stamp.timestamp() if stamp.tzinfo is not None else None
+
+
+class Archive2:
+    """Ben's archive_2 recordings (Elena Long, 2026-12-15): in each folder, one
+    wide CSV per recorder start, ``timestamp_utc`` then one column per PV.
+
+    Each file is read once per (t0, t1) window and only its rows in the window
+    are kept; a file last modified before t0 has no rows there and is skipped."""
+
+    def __init__(self, folders):
+        self.folders = [Path(f) for f in folders]
+        self._tables = {}
+
+    def __str__(self):
+        return "archive_2 (" + ", ".join(str(f) for f in self.folders) + ")"
+
+    def _files(self, t0: float):
+        for folder in self.folders:
+            try:
+                paths = sorted(folder.glob('*.csv'))
+            except OSError:
+                continue
+            for path in paths:
+                try:
+                    if path.stat().st_mtime >= t0:
+                        yield path
+                except OSError:
+                    continue
+
+    def _table(self, path: Path, t0: float, t1: float):
+        """(times, {pv: texts}) of the file's rows with t0 <= time <= t1."""
+        key = (path, t0, t1)
+        if key not in self._tables:
+            times, columns = [], {}
+            try:
+                with open(path, newline='', encoding='utf-8', errors='replace') as fh:
+                    reader = csv.reader(fh)
+                    header = next(reader, [])
+                    if header[:1] == ['timestamp_utc']:
+                        names = header[1:]
+                        columns = {pv: [] for pv in names}
+                        for row in reader:
+                            if len(row) != len(header):
+                                continue                        # a row cut short
+                            t = parse_archive_2_time(row[0])
+                            if t is None or t < t0 or t > t1:
+                                continue
+                            times.append(t)
+                            for pv, value in zip(names, row[1:]):
+                                columns[pv].append(value)
+            except OSError:
+                times, columns = [], {}
+            self._tables[key] = (np.asarray(times, dtype=float), columns)
+        return self._tables[key]
+
+    def text(self, pv: str, t0: float, t1: float) -> tuple[np.ndarray, list]:
+        """(times, value texts) of ``pv`` from every file that records it, sorted
+        by time; an empty cell (archive_2 writes nothing for a disconnected or
+        non-finite value) is an empty text, which reads as NaN."""
+        parts = []
+        for path in self._files(t0):
+            times, columns = self._table(path, t0, t1)
+            if pv in columns and len(times):
+                parts.append((times, columns[pv]))
+        return _merged(parts)
 
 
 def hold_at(row_t: np.ndarray, row_v: np.ndarray, grid: np.ndarray, max_hold: float) -> np.ndarray:
@@ -659,13 +772,24 @@ class Device(BaseDevice):
         self.groups = parse_groups(settings)
         self.max_hold = float(settings.get('max_hold', 900))
         if settings.get('archive_path'):
+            # one explicit folder of the old archiver's files (tests, tools)
             self.archive_path = Path(settings['archive_path'])
-        elif settings.get('archiver_settings'):
-            self.archive_path = archiver_archive_path(settings['archiver_settings'])
-            if self.archive_path is None:
-                print(f"Trend history: cannot read {settings['archiver_settings']}; no back-fill")
         else:
-            self.archive_path = None
+            archives = []
+            if settings.get('archive_2'):
+                # Ben's archive_2, the only recorder since PR #6 (Elena Long, 2026-12-15)
+                archives.append(Archive2(resolve_cache_dir(s) for s in settings['archive_2']))
+            if settings.get('archiver_settings'):
+                # the old cryo archiver's files, for the days before the switch
+                legacy = archiver_archive_path(settings['archiver_settings'])
+                if legacy is None:
+                    print(f"Trend history: cannot read {settings['archiver_settings']}")
+                else:
+                    archives.append(legacy)
+            self.archive_path = (None if not archives else archives[0]
+                                 if len(archives) == 1 else tuple(archives))
+            if self.archive_path is None:
+                print("Trend history: no archive configured; no back-fill")
         self.clock = time.time
         #: simulated time: "now" from this PV (the cool-down simulator's clock)
         self.time_pv = str(settings.get('time_pv') or '')
@@ -768,7 +892,9 @@ class Device(BaseDevice):
             self.publish(g, now)
         self.backfilled = total
         self.pvs['Hist_Backfilled'].set(total)
-        print(f"Trend history: back-filled {total} samples from {self.archive_path}"
+        source = (" and ".join(str(a) for a in self.archive_path)
+                  if isinstance(self.archive_path, tuple) else self.archive_path)
+        print(f"Trend history: back-filled {total} samples from {source}"
               + (f" and the restart cache {self.cache_dir}" if self.cache_dir else ""))
 
     def load_caches(self):

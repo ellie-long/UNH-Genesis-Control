@@ -3,8 +3,8 @@
 # keeps the originals; nothing is ever deleted).
 #
 #   stop.sh                      # microwaves, Phoebus, fitter, magnet, trend history, archivers, cryo
-#   stop.sh --cryo-readonly-kill # if the cryo stop leaves cryo IOCs running (for example it could
-#                                # not disable the cryo archiver): stop them directly.  Genesis never
+#   stop.sh --cryo-readonly-kill # if the cryo stop leaves cryo IOCs running (for example an old
+#                                # cryo archiver it could not disable): stop them directly.  Genesis never
 #                                # writes the cold board, so its output is unchanged.  The cold-board
 #                                # output no longer blocks the cryo stop (Ells, 2026-12-08).
 #
@@ -68,9 +68,16 @@ quit_session genesis-hist "trend_history -i trend_history"
 step "3. Archiver (stopped properly, so it flushes)"
 # Elena Long (2026-12-14): Ben's archive_2 (it supersedes the master archiver);
 # each recorder closes its files on SIGTERM
-"$PY" archive_2/run.py all stop 2>&1 | sed 's/^/[archive_2] /'
+# A recorder that will not stop is reported, and the shutdown goes on (Ben, PR #6)
+archive_failed=0
+if ! "$PY" "$ROOT/archive_2/run.py" all stop 2>&1 | sed 's/^/[archive_2] /'; then
+    archive_failed=1
+    echo "[FAIL] archive_2 did not stop every recorder; see its recorder logs in the Genesis data folder."
+fi
 # the master archiver is no longer started; stop one left from before the change
-"$PY" -m archive.master_service stop 2>&1 | tail -2
+if pgrep -f "archive[.]master_service" >/dev/null; then
+    "$PY" -m archive.master_service stop 2>&1 | tail -2
+fi
 
 step "4. Cryo stack"
 timeout 300 ./scripts/cryo_physical.sh stop 2>&1 | tail -4
@@ -114,4 +121,9 @@ genesis_sessions | grep -q . || echo "  no Genesis sessions"
 if pynmr_running; then
     echo "PyNMR is still running, on purpose: close its window yourself when you want it stopped."
     echo "To restart only Genesis, run start.sh now: it finds PyNMR running and leaves it alone."
+fi
+if ((archive_failed)); then
+    echo
+    echo "[FAIL] archive_2 did not stop every recorder (step 3): check it before switching off."
+    exit 1
 fi
