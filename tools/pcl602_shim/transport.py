@@ -4,6 +4,15 @@ from __future__ import annotations
 
 import threading
 import time
+
+try:                       # Linux (the Pi): pyserial's buffer flushes call termios
+    import termios
+    # A USB serial port that disappears fails inside tcflush with
+    # termios.error (5, 'Input/output error'), which is NOT an OSError: the
+    # robot shim's 2026-12-08 outage (Elena Long, 2026-12-16, after PR #8).
+    _PORT_LOST = (OSError, termios.error)
+except ImportError:        # no termios (Windows): pyserial raises OSError there
+    _PORT_LOST = (OSError,)
 from typing import Protocol
 
 
@@ -58,7 +67,7 @@ class SerialTransport:
                 return self._exchange(request, wire, expect_reply)
             except TimeoutError:
                 raise
-            except OSError:
+            except _PORT_LOST:
                 self.failed.set()
                 raise
 

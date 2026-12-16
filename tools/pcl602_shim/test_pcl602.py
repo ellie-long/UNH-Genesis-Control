@@ -40,6 +40,24 @@ class TestSerialRecovery(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'serial connection failed'):
             server.service_actions()
 
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'termios (Linux, as on the Pi)')
+    def test_termios_io_error_requests_restart(self):
+        """What pyserial really raises when the USB port is gone: tcflush in
+        reset_input_buffer -> termios.error (5, 'Input/output error'), which is
+        not an OSError (the 2026-12-08 outage).  It must restart the shim too."""
+        import termios
+        serial = Mock()
+        with patch.dict(sys.modules, {'serial': serial}):
+            transport = SerialTransport('/dev/ttyUSB0')
+        server = Server.__new__(Server)
+        server.serial_transport = transport
+        transport._serial.reset_input_buffer.side_effect = termios.error(5, 'Input/output error')
+        with self.assertRaises(termios.error):
+            transport.command('VZ', expect_reply=True)
+        self.assertTrue(transport.failed.is_set())
+        with self.assertRaisesRegex(RuntimeError, 'serial connection failed'):
+            server.service_actions()
+
 
 # Lightweight EPICS records let the actual IOC driver run without libca/softioc.
 class Record:

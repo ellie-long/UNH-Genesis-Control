@@ -52,7 +52,9 @@ Python 3.10 or newer is required on the Pi.
    journalctl -u pcl602-shim -f
    ```
 
-On a USB serial I/O error, the shim disables motion and exits. The systemd
+On a USB serial I/O error (an `OSError`, or the `termios.error` pyserial raises
+when the port has gone, as in the 2026-12-08 outage), the shim disables motion
+and exits. The systemd
 service retries every three seconds while the controller is absent. Once the
 configured serial device returns, startup opens a new connection, sends a stop
 to both axes, and checks controller readbacks before accepting IOC connections.
