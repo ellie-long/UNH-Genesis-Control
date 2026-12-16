@@ -34,6 +34,30 @@ from . import constants_store as CS
 
 log = logging.getLogger("online_fitter.epics_run")
 
+
+def constants_age_text(seconds):
+    """How long ago the constants were updated, for the fitter screen (Ells,
+    2026-12-16): "<1 min", "12 min", "3 h 05 min", "2 d 4 h"; "" if unknown."""
+    if seconds is None or not math.isfinite(seconds) or seconds < 0:
+        return ""
+    minutes = int(seconds // 60)
+    if minutes < 1:
+        return "<1 min"
+    if minutes < 60:
+        return f"{minutes} min"
+    hours, minutes = divmod(minutes, 60)
+    if hours < 24:
+        return f"{hours} h {minutes:02d} min"
+    days, hours = divmod(hours, 24)
+    return f"{days} d {hours} h"
+
+
+def constants_time_text(epoch):
+    """The local time of the last constants update, "YYYY-MM-DD HH:MM:SS"."""
+    if not epoch or not math.isfinite(epoch):
+        return "never"
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch))
+
 DEFAULT_PREFIX = "UNH:GEN:SSRF:FIT"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_FIT_PORT = 8777
@@ -238,6 +262,12 @@ class FitterEpicsInterface:
         p["FIT_TYPE"] = builder.stringIn("FIT_TYPE")
         p["MODEL"] = builder.stringIn("MODEL")
         p["CONSTANTS_SOURCE"] = builder.stringIn("CONSTANTS_SOURCE")
+        # When the constants in use were last updated (Ells, 2026-12-16): an
+        # Update Constants, or the saved one reloaded at start (its fit time);
+        # cleared when a material change drops the calibration
+        p["CONSTANTS_TIME"] = builder.aIn("CONSTANTS_TIME", EGU="s", PREC=0)
+        p["CONSTANTS_TS"] = builder.stringIn("CONSTANTS_TS")
+        p["CONSTANTS_AGE"] = builder.stringIn("CONSTANTS_AGE")
 
         # Arrays for Phoebus plots.
         for name in (
@@ -257,6 +287,10 @@ class FitterEpicsInterface:
         p["PUBLISHER_CONNECTED"].set(0)
         p["CALIBRATED"].set(0)
         p["UPDATE_BUSY"].set(0)
+        self._constants_time = 0.0
+        p["CONSTANTS_TIME"].set(0)
+        p["CONSTANTS_TS"].set("never")
+        p["CONSTANTS_AGE"].set("")
         p["WARNING"].set("Waiting for fitter")
         p["NPTS"].set(0)
 
@@ -308,7 +342,20 @@ class FitterEpicsInterface:
                 self.pvs["FITTER_UP"].set(0)
 
             self._sync_nmr_source_readbacks()
+            self._publish_constants_age()
             self._stop.wait(0.5)
+
+    def _set_constants_time(self, epoch):
+        """Record when the constants in use were updated (0: none)."""
+        self._constants_time = float(epoch or 0.0)
+        self.pvs["CONSTANTS_TIME"].set(self._constants_time)
+        self.pvs["CONSTANTS_TS"].set(constants_time_text(self._constants_time))
+        self._publish_constants_age()
+
+    def _publish_constants_age(self, now=None):
+        t = getattr(self, "_constants_time", 0.0)
+        age = ((time.time() if now is None else now) - t) if t else None
+        self.pvs["CONSTANTS_AGE"].set(constants_age_text(age))
 
 
     def _sync_nmr_source_readbacks(self):
@@ -522,6 +569,7 @@ class FitterEpicsInterface:
             )
             self.pvs["CALIBRATED"].set(0)
             self._publish_constants_snapshot()
+            self._set_constants_time(0)
             self.pvs["WARNING"].set(
                 "Material changed; Update Constants required"
             )
@@ -611,6 +659,8 @@ class FitterEpicsInterface:
                 return
             engine.import_constants(doc["constants"])
             self._publish_constants_snapshot()
+            fitted = CS.fitted_time(doc)
+            self._set_constants_time(fitted if fitted is not None else path.stat().st_mtime)
             self.pvs["WARNING"].set(
                 f"Calibration reloaded from the Update Constants of {doc.get('fitted_local', path.stem)}"[:255])
             log.info("reloaded fitter constants from %s", path)
@@ -632,6 +682,7 @@ class FitterEpicsInterface:
             result = self.holder.engine.update_constants()
             self._publish_constants_snapshot()
             self.pvs["CALIBRATED"].set(1)
+            self._set_constants_time(time.time())
 
             p = None
             r = None

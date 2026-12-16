@@ -413,6 +413,51 @@ class TestSsrfFitterGuiStatic(
                     ),
                 )
 
+    def test_constants_update_time_and_age(self):
+        """Ells (2026-12-16): the constants box says when they were last updated
+        and how long ago, in its header, clear of the title."""
+        by_name = {w.findtext("name"): w for w in self.widgets}
+        for name in ("CONSTANTS_TS", "CONSTANTS_AGE"):
+            self.assertEqual(by_name[name].findtext("pv_name"), f"ca://$(P):{name}")
+        header = by_name["Calibration_Constants_Header"]
+        hy, hh = int(header.findtext("y")), int(header.findtext("height"))
+        boxes = []
+        for name in ("Calibration_Constants_Title", "Constants_Updated_Label", "CONSTANTS_TS",
+                     "Constants_Age_Label", "CONSTANTS_AGE"):
+            w = by_name[name]
+            x, y, wd, h = (int(w.findtext(k)) for k in ("x", "y", "width", "height"))
+            self.assertTrue(hy <= y and y + h <= hy + hh, name)
+            boxes.append((x, x + wd, name))
+        for (a0, a1, an), (b0, b1, bn) in zip(boxes, boxes[1:]):
+            self.assertLessEqual(a1, b0, (an, bn))
+
+    def test_fit_summary_units_sit_beside_their_values(self):
+        """Ells (2026-12-16): P area's % sat on the "Q fit:" label.  Each %
+        is just right of its value, and nothing in the box overlaps."""
+        by_name = {w.findtext("name"): w for w in self.widgets}
+        for value, unit in (("P_AREA", "P_AREA_Unit"), ("P_FIT", "P_FIT_Unit"),
+                            ("Q_FIT", "Q_FIT_Unit"), ("Q_EQ", "Q_EQ_Unit")):
+            v, u = by_name[value], by_name[unit]
+            self.assertEqual(u.findtext("text"), "%")
+            gap = int(u.findtext("x")) - int(v.findtext("x")) - int(v.findtext("width"))
+            self.assertTrue(0 <= gap <= 10, (unit, gap))
+            self.assertLess(abs(int(u.findtext("y")) - int(v.findtext("y"))), 6, unit)
+        box = by_name["Fit_Summary"]
+        bx, by_, bw, bh = (int(box.findtext(k)) for k in ("x", "y", "width", "height"))
+        inside = []
+        for w in self.widgets:
+            if w.findtext("name") in ("Fit_Summary", "Fit_Summary_Header", "Fit_Summary_Title"):
+                continue
+            try:
+                x, y, wd, h = (int(w.findtext(k)) for k in ("x", "y", "width", "height"))
+            except (TypeError, ValueError):
+                continue
+            if bx <= x and x + wd <= bx + bw and by_ <= y and y + h <= by_ + bh:
+                inside.append((x, y, wd, h, w.findtext("name")))
+        for i, (x, y, wd, h, n) in enumerate(inside):
+            for x2, y2, wd2, h2, n2 in inside[i + 1:]:
+                self.assertFalse(x < x2 + wd2 and x2 < x + wd and y < y2 + h2 and y2 < y + h, (n, n2))
+
     def test_all_pvs_are_pva(self):
 
         for pv in self.pvs:

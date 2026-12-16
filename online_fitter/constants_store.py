@@ -67,6 +67,14 @@ def save(directory, payload: dict, summary: dict | None = None, now: float | Non
     return path
 
 
+def fitted_time(doc):
+    """The UNIX time a saved calibration was fitted (its fitted_utc), or None."""
+    try:
+        return datetime.fromisoformat(str(doc["fitted_utc"])).timestamp()
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _plain(value):
     try:
         return float(value)

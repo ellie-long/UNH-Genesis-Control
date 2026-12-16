@@ -2524,7 +2524,7 @@
 
 
 
-    <width>105</width>
+    <width>72</width>
 
 
 
@@ -2874,7 +2874,7 @@
 
 
 
-    <width>1190</width>
+    <width>430</width>
 
 
 
@@ -2924,6 +2924,56 @@
 
 
 
+  </widget>
+  <widget type="label" version="2.0.0">
+    <name>Constants_Updated_Label</name>
+    <x>470</x>
+    <y>557</y>
+    <width>100</width>
+    <height>24</height>
+    <text>Last update:</text>
+    <font>
+      <font family="Liberation Sans" style="REGULAR" size="13.0"/>
+    </font>
+    <foreground_color>
+      <color red="255" green="255" blue="255"/>
+    </foreground_color>
+    <transparent>true</transparent>
+    <horizontal_alignment>2</horizontal_alignment>
+  </widget>
+  <widget type="textupdate" version="2.0.0">
+    <name>CONSTANTS_TS</name>
+    <x>575</x>
+    <y>555</y>
+    <width>185</width>
+    <height>28</height>
+    <pv_name>ca://$(P):CONSTANTS_TS</pv_name>
+    <tooltip>When the constants in use were last updated: Update Constants, or the saved calibration reloaded at start (its fit time)</tooltip>
+  </widget>
+  <widget type="label" version="2.0.0">
+    <name>Constants_Age_Label</name>
+    <x>770</x>
+    <y>557</y>
+    <width>175</width>
+    <height>24</height>
+    <text>Time since last update:</text>
+    <font>
+      <font family="Liberation Sans" style="REGULAR" size="13.0"/>
+    </font>
+    <foreground_color>
+      <color red="255" green="255" blue="255"/>
+    </foreground_color>
+    <transparent>true</transparent>
+    <horizontal_alignment>2</horizontal_alignment>
+  </widget>
+  <widget type="textupdate" version="2.0.0">
+    <name>CONSTANTS_AGE</name>
+    <x>950</x>
+    <y>555</y>
+    <width>140</width>
+    <height>28</height>
+    <pv_name>ca://$(P):CONSTANTS_AGE</pv_name>
+    <tooltip>How long ago the constants in use were updated</tooltip>
   </widget>
 
 
@@ -4946,7 +4996,7 @@ if len(valid) &gt;= 2:
     <name>P_FIT_Unit</name>
 
 
-    <x>1182</x>
+    <x>1108</x>
 
 
     <y>325</y>
@@ -4982,7 +5032,75 @@ if len(valid) &gt;= 2:
     <name>P_AREA_Unit</name>
 
 
-    <x>927</x>
+    <x>853</x>
+
+
+    <y>365</y>
+
+
+    <width>25</width>
+
+
+    <height>24</height>
+
+
+    <text>%</text>
+
+
+    <font>
+
+
+      <font family="Liberation Sans" style="REGULAR" size="13.0"/>
+
+
+    </font>
+
+
+    <transparent>true</transparent>
+
+
+  </widget>
+  <widget type="label" version="2.0.0">
+
+
+    <name>Q_EQ_Unit</name>
+
+
+    <x>853</x>
+
+
+    <y>405</y>
+
+
+    <width>25</width>
+
+
+    <height>24</height>
+
+
+    <text>%</text>
+
+
+    <font>
+
+
+      <font family="Liberation Sans" style="REGULAR" size="13.0"/>
+
+
+    </font>
+
+
+    <transparent>true</transparent>
+
+
+  </widget>
+  <widget type="label" version="2.0.0">
+
+
+    <name>Q_FIT_Unit</name>
+
+
+    <x>1108</x>
 
 
     <y>365</y>
