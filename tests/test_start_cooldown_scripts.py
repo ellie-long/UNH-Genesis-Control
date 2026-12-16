@@ -331,3 +331,152 @@ def test_magnet_control_is_on_without_a_prompt(tmp_path):
     subprocess.run(["bash", "-c", f"magnet_read_only=1\n{block}"], cwd=tmp_path, check=True,
                    capture_output=True)
     assert "  write_enabled: false\n" in settings.read_text(encoding="utf-8")
+
+
+# --- update.sh (Issue #7, Ben; Elena Long 2026-12-16) -------------------------
+# It must end [OK] only when the copy is exactly origin's newest elong, and say
+# [FAIL] (exit 1) otherwise.  Real git repositories in a made-up home folder.
+
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+           "GIT_CONFIG_NOSYSTEM": "1"}
+
+
+def _git(cwd, *args):
+    env = {**os.environ, **GIT_ENV, "HOME": str(cwd)}
+    return subprocess.run(["git", "-c", "init.defaultBranch=main", "-c", "core.autocrlf=false",
+                           *args], cwd=cwd, env=env, check=True, capture_output=True,
+                          text=True).stdout.strip()
+
+
+def _commit(repo, name):
+    (repo / f"{name}.txt").write_text(name)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", name)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture
+def lab_clone(tmp_path):
+    """origin (bare) with main and elong; ~/UNH-Genesis-Control cloned on elong."""
+    if not shutil.which("git"):
+        pytest.skip("needs git")
+    work = tmp_path / "work"
+    work.mkdir()
+    _git(work, "init", "-q")
+    shutil.copytree(ROOT / "start_cooldown", work / "start_cooldown")
+    for f in ("configs/target_physical/ls455/settings.yaml",
+              "configs/magnet_physical/ips120/settings.yaml"):
+        (work / f).parent.mkdir(parents=True, exist_ok=True)
+        (work / f).write_text("x: 1\n")
+    (work / "requirements.txt").write_text("")
+    _commit(work, "first")
+    _git(work, "branch", "elong")
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "clone", "-q", "--bare", str(work), str(origin))
+    _git(work, "remote", "add", "origin", str(origin))
+    home = tmp_path / "home"
+    home.mkdir()
+    clone = home / "UNH-Genesis-Control"
+    _git(home, "clone", "-q", "-b", "elong", str(origin), str(clone))
+    _git(work, "checkout", "-q", "elong")
+    return work, clone
+
+
+def _push_new_elong(work, n=2):
+    for i in range(n):
+        head = _commit(work, f"new{i}")
+    _git(work, "push", "-q", "origin", "elong")
+    return head
+
+
+def _update(clone, **env):
+    run_env = {"HOME": str(clone.parent), "PATH": "/usr/bin:/bin", "LANG": "C", **GIT_ENV, **env}
+    return subprocess.run(["bash", str(clone / "start_cooldown/update.sh")], env=run_env,
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_update_brings_elong_to_origins_newest(lab_clone):
+    work, clone = lab_clone
+    newest = _push_new_elong(work)
+    out = _update(clone)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "[OK]   up to date: elong = origin/elong" in out.stdout
+    assert _git(clone, "rev-parse", "HEAD") == newest
+    assert str(clone) in out.stdout                      # says which copy it updated
+
+
+def test_update_moves_a_copy_on_another_branch_to_elong(lab_clone):
+    work, clone = lab_clone
+    _git(clone, "checkout", "-q", "main")
+    newest = _push_new_elong(work)
+    out = _update(clone)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "on main, not elong: switching it to elong" in out.stdout
+    assert _git(clone, "branch", "--show-current") == "elong"
+    assert _git(clone, "rev-parse", "HEAD") == newest
+
+
+def test_update_can_keep_another_branch_on_request(lab_clone):
+    work, clone = lab_clone
+    _git(clone, "checkout", "-q", "main")
+    _push_new_elong(work)
+    out = _update(clone, GENESIS_BRANCH="main")
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert _git(clone, "branch", "--show-current") == "main"
+
+
+def test_update_fetches_elong_even_if_the_clone_only_fetches_main(lab_clone):
+    work, clone = lab_clone
+    _git(clone, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main")
+    newest = _push_new_elong(work)
+    out = _update(clone)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert _git(clone, "rev-parse", "HEAD") == newest
+
+
+def test_update_refuses_other_local_changes_loudly(lab_clone):
+    work, clone = lab_clone
+    _push_new_elong(work)
+    before = _git(clone, "rev-parse", "HEAD")
+    (clone / "first.txt").write_text("a local edit, like Ben's sliferlab paths")
+    out = _update(clone)
+    assert out.returncode == 1
+    assert "[FAIL] NOT UPDATED: other local changes" in out.stdout and "first.txt" in out.stdout
+    assert "git -C" in out.stdout and "stash" in out.stdout
+    assert "[OK]" not in out.stdout.replace("[OK]   this lab", "")
+    assert _git(clone, "rev-parse", "HEAD") == before
+
+
+def test_update_fails_when_the_copy_does_not_end_at_origins_newest(lab_clone):
+    work, clone = lab_clone
+    local = _commit(clone, "a commit made on the DAQ")      # not on GitHub: no fast-forward needed
+    out = _update(clone)
+    assert out.returncode == 1, out.stdout
+    assert "[FAIL] NOT UP TO DATE" in out.stdout and "1 local commits not on origin" in out.stdout
+    assert "up to date:" not in out.stdout
+    assert _git(clone, "rev-parse", "HEAD") == local
+
+
+def test_update_fails_when_branches_have_diverged(lab_clone):
+    work, clone = lab_clone
+    _push_new_elong(work)
+    _commit(clone, "a commit made on the DAQ")
+    out = _update(clone)
+    assert out.returncode == 1
+    assert "[FAIL] NOT UPDATED: could not fast-forward" in out.stdout
+
+
+def test_update_puts_back_starts_two_settings_edits_and_updates(lab_clone):
+    work, clone = lab_clone
+    newest = _push_new_elong(work)
+    (clone / "configs/magnet_physical/ips120/settings.yaml").write_text("x: 2\n")
+    out = _update(clone)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert list(clone.parent.glob("genesis-local-edits-*.patch"))
+    assert _git(clone, "rev-parse", "HEAD") == newest
+
+
+def test_start_notes_a_copy_not_on_elong():
+    start = (ROOT / "start_cooldown" / "start.sh").read_text(encoding="utf-8")
+    assert 'if [[ "$branch" != "${GENESIS_BRANCH:-elong}" ]]; then' in start

@@ -12,6 +12,12 @@
 #
 # Refuses while Genesis (live or simulated) is running here: stop it first.
 # PyNMR may stay running: this changes only Genesis.
+#
+# Updates the elong branch (GENESIS_BRANCH picks another), switching to it if
+# this copy is on a different one.  It finishes with [OK] only when this copy
+# is exactly the branch's newest commit on origin; anything else is a [FAIL]
+# and exit 1 (Issue #7, Ben: it said "now at" a commit while the copy was
+# still behind).
 set -uo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
@@ -19,7 +25,13 @@ LOCAL_EDITS=(configs/target_physical/ls455/settings.yaml configs/magnet_physical
 
 cd "$ROOT" || { echo "[FAIL] no Genesis repository at $ROOT (run setup.sh)"; exit 1; }
 
-BRANCH="${GENESIS_BRANCH:-$(git branch --show-current)}"
+BRANCH="${GENESIS_BRANCH:-elong}"
+current="$(git branch --show-current)"
+echo "[..]   updating $ROOT to the newest $BRANCH from $(git remote get-url origin 2>/dev/null || echo '(no origin)')"
+if [[ "$current" != "$BRANCH" ]]; then
+    echo "[NOTE] this copy is on ${current:-no branch (a detached commit)}, not $BRANCH: switching it to $BRANCH"
+    echo "       (to update ${current:-it} instead: GENESIS_BRANCH=${current:-<branch>} $0)"
+fi
 
 busy="$(genesis_sessions)"               # PyNMR (session pynmr) may keep running
 if [[ -n "$busy" ]]; then
@@ -37,22 +49,41 @@ fi
 
 other="$(git status --porcelain --untracked-files=no)"
 if [[ -n "$other" ]]; then
-    echo "[FAIL] other local changes in $ROOT; not updating:"
+    echo "[FAIL] NOT UPDATED: other local changes in $ROOT:"
     echo "$other"
+    echo "       Put them on GitHub, or set them aside with  git -C $ROOT stash  and run this again."
     exit 1
 fi
 
 old_req="$(git rev-parse -q HEAD:requirements.txt)"
-if ! git fetch -q origin; then
-    echo "[FAIL] cannot reach origin ($(git remote get-url origin))"
+# fetch this branch by name, whatever fetch settings the clone was made with
+if ! git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+    echo "[FAIL] NOT UPDATED: cannot fetch $BRANCH from origin ($(git remote get-url origin 2>/dev/null))"
     exit 1
 fi
 if ! { git checkout -q "$BRANCH" && git merge -q --ff-only "origin/$BRANCH"; }; then
-    echo "[FAIL] could not fast-forward $BRANCH to origin/$BRANCH; nothing else changed"
+    echo "[FAIL] NOT UPDATED: could not fast-forward $BRANCH to origin/$BRANCH; nothing else changed"
     exit 1
 fi
-echo "[OK]   now at $(git log --oneline -1)"
+
+# the check that matters: this copy is now exactly origin's newest commit
+now="$(git branch --show-current)"
+if [[ "$now" != "$BRANCH" || "$(git rev-parse HEAD)" != "$(git rev-parse "origin/$BRANCH")" ]]; then
+    behind="$(git rev-list --count "HEAD..origin/$BRANCH" 2>/dev/null || echo '?')"
+    ahead="$(git rev-list --count "origin/$BRANCH..HEAD" 2>/dev/null || echo '?')"
+    echo "[FAIL] NOT UP TO DATE: $ROOT is on ${now:-a detached commit} at $(git log --oneline -1)"
+    echo "       origin/$BRANCH is at $(git log --oneline -1 "origin/$BRANCH")"
+    echo "       ($behind commits behind, $ahead local commits not on origin)"
+    exit 1
+fi
+echo "[OK]   up to date: $BRANCH = origin/$BRANCH, $(git log --oneline -1)"
 
 if [[ "$(git rev-parse -q HEAD:requirements.txt)" != "$old_req" ]]; then
-    "$PY" -m pip install -q -r requirements.txt && echo "[OK]   Python requirements updated"
+    if "$PY" -m pip install -q -r requirements.txt; then
+        echo "[OK]   Python requirements updated"
+    else
+        echo "[FAIL] the code is updated, but  $PY -m pip install -r requirements.txt  failed"
+        exit 1
+    fi
 fi
+exit 0

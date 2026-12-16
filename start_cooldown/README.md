@@ -20,7 +20,7 @@ The folder was `scripts/live_laptop` until 2026-11-18.
 |---|---|
 | `start.sh` | Starts everything. Parts already running, PyNMR included, are left alone |
 | `stop.sh` | Stops Genesis and copies the data. **It never stops PyNMR** |
-| `update.sh` | Brings this copy up to the newest version of its branch |
+| `update.sh` | Brings this copy up to the newest `elong` on GitHub, or says loudly that it didn't |
 | `setup.sh` | One-time setup of a new computer; safe to re-run |
 | `common.sh` | The folder layout and settings the other scripts share (read, not run) |
 | `genesis_live_start.bat`, `genesis_live_stop.bat` | Windows double-click versions of `start.sh` and `stop.sh` |
@@ -232,6 +232,11 @@ stay up. It first saves `start.sh`'s two settings edits to
 `~/genesis-local-edits-<time>.patch` and puts the two files back.
 `start.sh` re-applies them. Any other
 local change stops the update without touching anything.
+
+It updates `elong` (set `GENESIS_BRANCH` for another branch) and switches to
+it if the copy is on a different branch. It ends with `[OK] up to date` only
+when the copy is exactly the newest commit on GitHub; otherwise it prints
+`[FAIL] NOT UPDATED` or `[FAIL] NOT UP TO DATE` and exits 1 (Issue #7).
 
 ## The two settings `start.sh` changes in this copy
 

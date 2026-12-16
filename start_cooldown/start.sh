@@ -59,7 +59,10 @@ reach 192.168.0.72 "JLab NMR FPGA (needs a 192.168.0.x/24 address)"
 if timeout 15 git fetch -q origin 2>/dev/null; then
     branch="$(git branch --show-current)"
     behind="$(git rev-list --count "HEAD..origin/$branch" 2>/dev/null || echo 0)"
-    if ((behind > 0)); then
+    if [[ "$branch" != "${GENESIS_BRANCH:-elong}" ]]; then
+        echo "[NOTE] this copy is on ${branch:-a detached commit}, not ${GENESIS_BRANCH:-elong}: stop, then run"
+        echo "       $ROOT/start_cooldown/update.sh"
+    elif ((behind > 0)); then
         echo "[NOTE] this copy is $behind commit(s) behind origin/$branch: stop, then run"
         echo "       $ROOT/start_cooldown/update.sh"
     else

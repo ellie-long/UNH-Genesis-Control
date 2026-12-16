@@ -58,11 +58,10 @@ def protected_checks(df, run: Path) -> list[Check]:
         out.append(Check("protected NMR admission", "PASS",
                          f"protected mode fitted none of {len(df)} unattested spectra on the "
                          "PyNMR port (no armed, pinned PyNMR producer)", detail))
-    out.append(Check("protected NMR end-to-end fitting", "KNOWN",
-                     "fitting in protected mode needs the real PyNMR as a pinned producer; the "
-                     "pin is hardcoded to /home/utsav paths (known issue "
-                     "pynmr-producer-paths-hardcoded), so it cannot be rehearsed elsewhere",
-                     data={"issue": "pynmr-producer-paths-hardcoded"}))
+    out.append(Check("protected NMR end-to-end fitting", "SKIPPED",
+                     "fitting in protected mode needs the real PyNMR (pynmr_main.py -p Deuteron "
+                     "in ~/jlab_pynmr, conda env pynmr312) as its pinned producer; the "
+                     "simulation has none"))
     return out
 
 

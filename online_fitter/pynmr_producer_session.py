@@ -9,10 +9,42 @@ from pathlib import Path
 PID_ENV = "GENESIS_PYNMR_PRODUCER_PID"
 START_ENV = "GENESIS_PYNMR_PRODUCER_START_TICKS"
 
-EXPECTED_CWD = Path("/home/utsav/jlab_pynmr")
-EXPECTED_EXE = Path(
-    "/home/utsav/miniforge3/envs/pynmr/bin/python"
-)
+# Where the PyNMR producer must run from (Issue #7, Elena Long 2026-12-16).
+# These used to be fixed /home/utsav paths; the lab account is now
+# sliferlab, and every project lives in the home folder of whoever runs it.
+# The fitter and PyNMR run as the same user (checked below), so ~ is
+# PyNMR's home too.  Same settings as start_cooldown/common.sh:
+#   PYNMR_DIR        PyNMR's folder (default ~/jlab_pynmr)
+#   PYNMR_CONDA_ENV  PyNMR's conda env (default: pynmr312 or pynmr)
+#   PYNMR_PYTHON     exact interpreter, if PyNMR is not run from a conda env
+DEFAULT_CONDA_ENVS = ("pynmr312", "pynmr")
+
+
+def expected_cwd():
+    """PyNMR's working folder: $PYNMR_DIR, else ~/jlab_pynmr."""
+    folder = os.environ.get("PYNMR_DIR")
+    return Path(folder).expanduser() if folder else Path.home() / "jlab_pynmr"
+
+
+def exe_allowed(exe):
+    """True if ``exe`` (the resolved /proc/<pid>/exe) is PyNMR's Python:
+    $PYNMR_PYTHON exactly when set, else a python in a conda env named
+    $PYNMR_CONDA_ENV (or pynmr312 / pynmr) under the user's home, for any
+    conda install (miniforge3, miniconda3, anaconda3 ...)."""
+    exe = Path(exe)
+    pinned = os.environ.get("PYNMR_PYTHON")
+    if pinned:
+        return exe == Path(pinned).expanduser().resolve()
+    env = os.environ.get("PYNMR_CONDA_ENV")
+    names = (env,) if env else DEFAULT_CONDA_ENVS
+    bin_dir = exe.parent
+    return (
+        exe.name.startswith("python")
+        and bin_dir.name == "bin"
+        and bin_dir.parent.name in names
+        and bin_dir.parent.parent.name == "envs"
+        and Path.home().resolve() in exe.parents
+    )
 
 
 def process_start_ticks(pid):
@@ -53,13 +85,10 @@ class PinnedPyNMRProducer:
                 return False
             if (
                 (proc / "cwd").resolve()
-                != EXPECTED_CWD.resolve()
+                != expected_cwd().resolve()
             ):
                 return False
-            if (
-                (proc / "exe").resolve()
-                != EXPECTED_EXE.resolve()
-            ):
+            if not exe_allowed((proc / "exe").resolve()):
                 return False
 
             argv = [

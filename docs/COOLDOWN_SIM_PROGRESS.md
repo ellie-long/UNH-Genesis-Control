@@ -1048,6 +1048,12 @@ Tracked in `cooldown_sim/known_issues.yaml` and reported as KNOWN, not FAIL:
 8. **`pynmr-producer-paths-hardcoded`:** the protected-mode PyNMR producer pin
    is hardcoded to `/home/utsav` paths, so protected fitting can arm on one
    account only. pyepics is also missing from `requirements.txt`.
+   *Fixed 2026-12-16 (Issue #7):* the pin now uses `~/jlab_pynmr` (or
+   `PYNMR_DIR`) and a Python in the conda env `pynmr312` or `pynmr` under the
+   user's home (or `PYNMR_CONDA_ENV` / `PYNMR_PYTHON`). The entry is gone
+   from `known_issues.yaml`, and the sim reports end-to-end protected fitting
+   as SKIPPED: it has no real PyNMR to pin. pyepics is in
+   `requirements-replay.txt`.
 
 Also observed:
 

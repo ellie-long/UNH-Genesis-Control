@@ -54,4 +54,4 @@ def test_protected_nmr_refuses_unattested_spectra():
                   if (p / "report.json").exists())
     names = {c["name"]: c for c in json.loads((runs[-1] / "report.json").read_text())["checks"]}
     assert names["protected NMR admission"]["verdict"] == "PASS"
-    assert names["protected NMR end-to-end fitting"]["verdict"] == "KNOWN"
+    assert names["protected NMR end-to-end fitting"]["verdict"] == "SKIPPED"
