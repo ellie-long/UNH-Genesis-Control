@@ -36,7 +36,7 @@ CONFIG_DIRS = ("configs/target_physical", "configs/commissioning/microwave_physi
 PLACEHOLDERS = (
     "Pirani",
     "LabTrend", "BackingPumpL", "BackingPumpR", "VMETemp", "SeparatorHeater",
-    "TargetStick", "SIG", "Magic", "EPRSignal", "EPRLockIn", "EPRCoils", "EPRFieldSweep", "SlowSweep",
+    "TargetStick", "EPRLockIn", "EPRCoils", "EPRFieldSweep",
 )
 
 #: read by Genesis now (Utsav's flowmeter, LHe-level and Manometer-Lo IOCs):
@@ -51,6 +51,11 @@ FORMER_PLACEHOLDERS = (
     "RootsTotalFlow", "BackingLFlow", "BackingRFlow",
     # the magnet supply (magnet_ioc)
     "MagnetCurrent", "MagnetField", "NMRFreqFromField", "SwitchHeater",
+    # SIG (the scope IOC) and the supervisor's slow sweep (Ells, 2026-12-16);
+    # the EPR plot box shows SIG vs time until the EPR is read
+    "SIG", "SlowSweep", "EPRSignal",
+    # Magic +/- work on the Microwave screen (Ells, 2026-12-16)
+    "Magic",
 )
 
 #: top to bottom: the physical order of the sensors in the insert
@@ -152,17 +157,30 @@ def test_screen_pvs_exist_and_links_resolve():
 #: average, local display variables of this screen, never a PV of any IOC
 NMR_AVERAGE_INPUTS = {"NMR_Average": ("bool_button", "loc://nmrAvgOn$(DID)(0)"),
                       "NMR_Average_N": ("textentry", "loc://nmrAvgN$(DID)(10)")}
+#: and the slow sweep's settings (Ells, 2026-12-16): the microwave supervisor's
+#: logic PVs, never an instrument's
+SWEEP_INPUTS = {f"Sweep_{k}": ("textentry", f"ca://UNH:GEN:MW:SUP:Sweep{k}")
+                for k in ("Start", "Stop", "Step", "Dwell")}
+#: and the UCA voltage setpoint, in place of the UCA output indicator (Ells,
+#: 2026-12-16): the same PV and connected-only rule as the Microwave screen
+UCA_INPUTS = {"UCA_VSET_CMD": ("textentry", "ca://UNH:GEN:MW:PS:VSET_CMD"),
+              # and the output frequency, in place of the RF permissive (Ells, 2026-12-16)
+              "MW_Freq_CMD": ("textentry", "ca://UNH:GEN:MW:SUP:OutputFrequency")}
+#: the screen's only PV writes: Start / Stop of that sweep
+SWEEP_WRITES = [("write_pv", "ca://UNH:GEN:MW:SUP:SweepStartCommand", "1"),
+                ("write_pv", "ca://UNH:GEN:MW:SUP:SweepStopCommand", "1")]
 
 
 def test_screen_is_read_only():
-    """Read-only: the only inputs are the NMR plot's average, which write
-    local display variables, and no script writes a Channel Access PV."""
+    """Read-only except the slow sweep: the only other inputs are the NMR
+    plot's average, which write local display variables, and no script writes
+    a Channel Access PV."""
     root = ET.parse(BOB).getroot()
     inputs = {"textentry", "combo", "spinner", "slider", "scaledslider", "slide_button", "bool_button",
               "choice_button", "radio", "checkbox", "thumbwheel", "scrollbar"}
     found = {w.findtext("name"): (w.get("type"), w.findtext("pv_name"))
              for w in root.iter("widget") if w.get("type") in inputs}
-    assert found == NMR_AVERAGE_INPUTS
+    assert found == {**NMR_AVERAGE_INPUTS, **SWEEP_INPUTS, **UCA_INPUTS}
     for script in root.iter("script"):
         names = [pv.text for pv in script.iter("pv_name")]
         written = {int(i) for i in re.findall(r"pvs\[(\d+)\]\.write", script.findtext("text"))}
@@ -170,8 +188,11 @@ def test_screen_is_read_only():
         assert all(names[i].startswith("loc://") for i in written), (names, written)
         assert "writePV" not in script.findtext("text")
     actions = [a.get("type") for a in root.iter("action")]
-    assert actions and set(actions) == {"open_display"}
-    assert {a.findtext("target") for a in root.iter("action")} == {"tab"}
+    assert actions and set(actions) == {"open_display", "write_pv"}
+    writes = [(a.get("type"), a.findtext("pv_name"), a.findtext("value"))
+              for a in root.iter("action") if a.get("type") == "write_pv"]
+    assert writes == SWEEP_WRITES
+    assert {a.findtext("target") for a in root.iter("action") if a.get("type") == "open_display"} == {"tab"}
 
 
 def test_placeholders_are_grey_and_have_no_pv():
@@ -190,7 +211,8 @@ def test_placeholders_are_grey_and_have_no_pv():
             assert grey in ET.tostring(w, encoding="unicode").replace(" />", "/>"), name
     # every placeholder trend says so
     text = BOB.read_text(encoding="utf-8")
-    assert text.count(f"<text>{gen.NOT_YET}</text>") >= 12      # 16 before the magnet supply
+    # 16 before the magnet supply, 12 before SIG and the slow sweep (2026-12-16)
+    assert text.count(f"<text>{gen.NOT_YET}</text>") >= 10
 
 
 def test_levels_flows_and_manometer_lo_are_wired():
@@ -417,7 +439,10 @@ def test_no_stray_labels_and_buttons_in_card_headers():
                and int(slow.findtext("y")) <= int(w.findtext("y"))
                <= int(slow.findtext("y")) + int(slow.findtext("height"))
                and int(w.findtext("x")) >= int(slow.findtext("x"))]
-    assert not in_slow
+    # no screen link in the Slowsweep card: its only buttons are the sweep's
+    # Start / Stop (Ells, 2026-12-16)
+    assert sorted(w.findtext("name") for w in in_slow) == ["Sweep_Start_Cmd", "Sweep_Stop_Cmd"]
+    assert not [a for w in in_slow for a in w.iter("action") if a.get("type") != "write_pv"]
 
 
 def test_every_plot_can_be_zoomed_and_nmr_shows_the_processed_signal():
@@ -509,7 +534,8 @@ def test_trends_are_history_plots_full_on_open():
     trends = _trends()
     assert set(trends) == {"Trend_MagnetThermometry", "Trend_FridgePressures", "Trend_FridgeThermometry",
                            "Trend_ShellsVacuum", "Trend_Polarization", "Trend_MagnetLevel",
-                           "Trend_FridgeLevel", "Trend_Flows"}
+                           "Trend_FridgeLevel", "Trend_Flows",
+                           "Trend_SIG"}                     # in the EPR box for now (2026-12-16)
     for name, w in trends.items():
         assert w.get("type") == "xyplot" and w.get("version") == "3.0.0", name
         for trace in w.iter("trace"):
@@ -706,7 +732,10 @@ def test_fridge_thermometry_shows_the_vapour_pressure_temperature():
     assert traces[-1].findtext("y_pv") == "ca://UNH:GEN:HIST:FRIDGE:VapT"
     c = traces[-1].find("color/color")
     assert (c.get("red"), c.get("green"), c.get("blue")) == ("0", "0", "0")
-    assert "vapor" in plot.findtext("title")
+    # the title is just "Thermometry" (Ells, 2026-12-16); the black trace's own
+    # name says what it is
+    assert plot.findtext("title") == "Thermometry"
+    assert "vapor" in traces[-1].findtext("name").lower()
     sources = history_pvs()
     assert all(pv in sources["UNH:GEN:HIST:FRIDGE:VapT"] for pv in (
         "UNH:GEN:CRYO:CELL:Cell_PI", "UNH:GEN:CRYO:CELL:Cell_VapT", "UNH:GEN:CRYO:VAC:LOW:Mano_VapT"))
@@ -906,6 +935,18 @@ def test_large_view_note_states_its_window_and_history(view):
     assert f"keeps {keeps}." in note, note
     assert ("last hour" if span == 60 else f"last {span} min") in note, note
     assert note in LARGE_VIEWS[view][1].read_text(encoding="utf-8")
+    # and is drawn clear of every other widget in the right-hand column (Ells,
+    # 2026-12-16: on Magnet thermometry it sat on top of M5's reading)
+    root = ET.parse(LARGE_VIEWS[view][1]).getroot()
+    widgets = list(root.iter("widget"))
+    box = next(_box(w) for w in widgets if w.findtext("text") == note)
+    nx, ny, nw, nh = box
+    for el in widgets:
+        if el.findtext("text") == note or el.findtext("name") == "Page":
+            continue
+        x, y, ww, hh = _box(el)
+        if x >= 1100:                                    # the readings column
+            assert x + ww <= nx or nx + nw <= x or y + hh <= ny or ny + nh <= y, (view, el.findtext("name"))
 
 
 def test_flows_view_shows_the_boil_off_heat():
@@ -936,3 +977,114 @@ def test_flows_view_shows_the_boil_off_heat():
                 assert ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay, (a, b)
     # not on the Panopticon yet
     assert "Roots_mW" not in BOB.read_text(encoding="utf-8")
+
+
+def test_sig_in_the_epr_box_and_the_slow_sweep_card():
+    """Ells (2026-12-16): until the EPR is read, its plot box shows SIG (the
+    microwave power monitor) against time, from the trend history's SIG group;
+    the Microwaves card shows SIG now; the Slowsweep card drives the
+    supervisor's step-and-dwell sweep like the Microwave screen."""
+    widgets = _by_name()
+    plot, card = widgets["Trend_SIG"], widgets["Card_EPR"]
+    assert [(t.findtext("x_pv"), t.findtext("y_pv")) for t in plot.iter("trace")] == [
+        ("ca://UNH:GEN:HIST:SIG:TIME", "ca://UNH:GEN:HIST:SIG:SIG_VI")]
+    x, y, cx, cy = (int(w.findtext(k)) for w in (plot, card) for k in ("x", "y"))
+    assert cx <= x and cy <= y and x + int(plot.findtext("width")) <= cx + int(card.findtext("width"))
+    assert plot.findtext("title") == "SIG"
+    # SIG's reading sits right of its plot, in the EPR card; not in Microwaves
+    reading = [w for w in _widgets() if w.findtext("pv_name") == "ca://UNH:GEN:MW:SCOPE:SIG_VI"]
+    assert len(reading) == 1
+    rx, ry = int(reading[0].findtext("x")), int(reading[0].findtext("y"))
+    assert rx >= x + int(plot.findtext("width")) and ry < y + int(plot.findtext("height"))
+    assert rx + int(reading[0].findtext("width")) <= cx + int(card.findtext("width"))
+    # the room came from the Superconducting Magnet card's Fringe field screen
+    # button (the Magnet screen has the fringe field) and SIG's old row; the EPR
+    # and Slowsweep cards took it (Ells, 2026-12-16)
+    assert "genesis_cryo_field.bob" not in BOB.read_text(encoding="utf-8")
+    upper = [widgets[f"Card_{k}"] for k in ("SCMagnet", "Microwaves")]
+    lower = [widgets[f"Card_{k}"] for k in ("EPR", "Slowsweep")]
+    assert {int(c.findtext("height")) for c in lower} == {int(lower[0].findtext("height"))} and \
+        int(lower[0].findtext("height")) > 169 and int(plot.findtext("height")) > 132
+    for u, l in zip(upper, lower):
+        assert int(u.findtext("y")) + int(u.findtext("height")) < int(l.findtext("y"))
+        assert int(l.findtext("y")) + int(l.findtext("height")) <= 915
+    for w in _widgets():          # every widget of the two upper cards stays inside them
+        wx, wy = int(w.findtext("x") or 0), int(w.findtext("y") or 0)
+        for u in upper:
+            ux, uy = int(u.findtext("x")), int(u.findtext("y"))
+            if ux <= wx < ux + 445 and uy <= wy < int(lower[0].findtext("y")):
+                assert wy + int(w.findtext("height") or 0) <= uy + int(u.findtext("height")), w.findtext("name")
+    import yaml
+    th = yaml.safe_load((ROOT / "configs/target_physical/trend_history/settings.yaml").read_text())
+    assert th["trend_history"]["groups"]["SIG"]["sources"]["SIG_VI"]["pv"] == "UNH:GEN:MW:SCOPE:SIG_VI"
+    assert "127.0.0.1:5095" in th["general"]["epics_addr_list"].split()   # the SIG scope IOC
+    # SIG back-fills: archive_2's microwave recorder keeps it
+    a2 = yaml.safe_load((ROOT / "archive_2/microwave/pvs.yaml").read_text())["pvs"]
+    assert "UNH:GEN:MW:SCOPE:SIG_VI" in a2
+    # the slow sweep's settings sit inside the Slowsweep card
+    slow = widgets["Card_Slowsweep"]
+    sx, sy = int(slow.findtext("x")), int(slow.findtext("y"))
+    for name in list(SWEEP_INPUTS) + ["Sweep_Start_Cmd", "Sweep_Stop_Cmd"]:
+        w = widgets[name]
+        assert sx <= int(w.findtext("x")) and int(w.findtext("x")) + int(w.findtext("width")) <= sx + 445, name
+        assert sy + 26 <= int(w.findtext("y")) and int(w.findtext("y")) + int(w.findtext("height")) <= sy + int(slow.findtext("height")), name
+
+
+def test_short_plot_titles():
+    """Ells (2026-12-16): just "Thermometry", "Pressure", "Shells" and "SIG";
+    the units are on the axes."""
+    widgets = _by_name()
+    titles = {k: widgets[f"Trend_{k}"].findtext("title")
+              for k in ("FridgeThermometry", "FridgePressures", "ShellsVacuum", "SIG")}
+    assert titles == {"FridgeThermometry": "Thermometry", "FridgePressures": "Pressure",
+                      "ShellsVacuum": "Shells", "SIG": "SIG"}
+
+
+def test_uca_voltage_setpoint_replaces_the_uca_output_indicator():
+    """Ells (2026-12-16): the Panopticon's Microwaves card sets the UCA voltage
+    exactly as the Microwave screen does (same PV, same connected-only rule),
+    where the UCA output indicator was."""
+    widgets = _by_name()
+    entry = widgets["UCA_VSET_CMD"]
+    assert "ca://UNH:GEN:MW:PS:OUTPUT_RBV" not in BOB.read_text(encoding="utf-8")
+    main = next(w for w in ET.parse(ROOT / "gui/genesis_microwave.bob").getroot().iter("widget")
+                if w.findtext("name") == "UCA_VSET_CMD_V")
+    assert entry.findtext("pv_name") == main.findtext("pv_name") == "ca://UNH:GEN:MW:PS:VSET_CMD"
+    assert entry.findtext("enabled") == main.findtext("enabled") == "false"
+    def rules(w):
+        return [(r.get("prop_id"), [(e.get("bool_exp"), e.findtext("value")) for e in r.iter("exp")],
+                 [n.text for n in r.iter("pv_name")]) for r in w.iter("rule")]
+    assert rules(entry) == rules(main)
+    card = widgets["Card_Microwaves"]
+    cx, cy = int(card.findtext("x")), int(card.findtext("y"))
+    x, y = int(entry.findtext("x")), int(entry.findtext("y"))
+    assert cx <= x and x + int(entry.findtext("width")) <= cx + int(card.findtext("width"))
+    assert cy + 26 <= y and y + int(entry.findtext("height")) <= cy + int(card.findtext("height"))
+
+
+def test_microwave_setpoints_sit_under_their_readings():
+    """Ells (2026-12-16): Frequency SP under the output frequency, UCA voltage
+    SP under the UCA voltage, replacing the UCA output indicator; RF state and
+    RF permissive share the middle column; the frequency setpoint is the
+    supervisor's OutputFrequency, as on the Operator Supervisor screen."""
+    widgets = _by_name()
+    text = BOB.read_text(encoding="utf-8")
+    assert "PS:OUTPUT_RBV" not in text
+    power = next(w for w in _widgets() if w.findtext("pv_name") == "ca://UNH:GEN:MW:SRC:MW_PWRI")
+    px, pw = int(power.findtext("x")), int(power.findtext("width"))
+    for pv in ("RFActual", "RFState", "RFPermissive"):
+        found = [w for w in _widgets() if w.findtext("pv_name") == f"ca://UNH:GEN:MW:SUP:{pv}"
+                 and w.get("type") in ("led", "textupdate")]
+        assert found, pv
+        for w in found:                       # inside the Source power column
+            assert px <= int(w.findtext("x")) and int(w.findtext("x")) + int(w.findtext("width")) <= px + pw, pv
+    sup = next(w for w in ET.parse(ROOT / "gui/genesis_mw_supervisor.bob").getroot().iter("widget")
+               if w.findtext("name") == "Freq_CMD")
+    freq = widgets["MW_Freq_CMD"]
+    assert freq.findtext("pv_name") == sup.findtext("pv_name").replace("$(P)", "UNH:GEN:MW:SUP")
+    assert freq.findtext("precision") == sup.findtext("precision")
+    readings = {w.findtext("pv_name"): w for w in _widgets() if w.get("type") == "textupdate"}
+    for entry, reading in ((freq, readings["ca://UNH:GEN:MW:SUP:OutputFrequencyRBV"]),
+                           (widgets["UCA_VSET_CMD"], readings["ca://UNH:GEN:MW:PS:VMEAS"])):
+        assert entry.findtext("x") == reading.findtext("x") and entry.findtext("width") == reading.findtext("width")
+        assert int(entry.findtext("y")) > int(reading.findtext("y")) + int(reading.findtext("height"))

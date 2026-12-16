@@ -22,13 +22,13 @@ flowmeter_sep:
   - SepFlow
   records:
     SepFlow_SLM:
-      DESC: Separate flowmeter, uncorrected
+      DESC: Separator flow, Raw x correction factor
       EGU: slm
       PREC: 4
     SepFlow_Raw:
-      DESC: Separate flowmeter, as reported
+      DESC: Separator flow, as the meter reports
       EGU: slm
       PREC: 4
     SepFlow_Status:
-      DESC: Separate flowmeter status
+      DESC: Separator flowmeter status
   write_enabled: false

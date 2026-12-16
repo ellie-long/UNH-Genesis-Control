@@ -480,3 +480,71 @@ def test_update_puts_back_starts_two_settings_edits_and_updates(lab_clone):
 def test_start_notes_a_copy_not_on_elong():
     start = (ROOT / "start_cooldown" / "start.sh").read_text(encoding="utf-8")
     assert 'if [[ "$branch" != "${GENESIS_BRANCH:-elong}" ]]; then' in start
+
+
+@pytest.mark.parametrize("manager, scope, result, expect", [
+    (True, False, 0, "[STARTED]"),
+    (True, False, 1, "[WARN] the SIG scope did not start (exit 1)"),
+    (True, False, 124, "[WARN] the SIG scope did not start (exit 124)"),   # timed out
+    (False, False, 0, "[SKIP] the microwave IOC manager is not running"),
+    (True, True, 0, "[UP] already running"),
+])
+def test_sig_scope_is_tried_and_never_stops_the_start(tmp_path, manager, scope, result, expect):
+    """Ells (2026-12-16): start.sh tries the optional SIG scope IOC after the
+    microwaves; whatever happens, the start carries on."""
+    text = (ROOT / "start_cooldown/start.sh").read_text()
+    block = 'step "10. SIG scope' + text.split('step "10. SIG scope', 1)[1].split('step "Running now"', 1)[0]
+    assert block.rstrip().endswith("fi") and "if ((want_microwaves)); then" in text.split('step "10. SIG', 1)[0][-400:]
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "logs").mkdir()
+    called = tmp_path / "called"
+    ctl = tmp_path / "scripts/genesisctl.sh"
+    ctl.write_text(f"#!/bin/bash\necho \"$@\" > {called}\necho scope line\nexit {result}\n")
+    ctl.chmod(0o755)
+    sessions = (["ioc-manager"] if manager else []) + (["mw_siglent_sds814x"] if scope else [])
+    script = ("set -uo pipefail\nstep() { :; }\n"
+              f"running() {{ [[ \" {' '.join(sessions)} \" == *\" $1 \"* ]]; }}\n"
+              f"ROOT={tmp_path}\nwant_microwaves=1\nif ((want_microwaves)); then\n"
+              + block + "\necho CONTINUED_AFTER_SIG\n")
+    out = subprocess.run(["bash", "-c", script], cwd=tmp_path, capture_output=True, text=True, timeout=10)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert expect in out.stdout and "CONTINUED_AFTER_SIG" in out.stdout
+    assert called.exists() == (manager and not scope)
+    if called.exists():
+        assert called.read_text().strip() == "mw-scope-start"
+    if result and manager and not scope:
+        assert "scope line" in out.stdout and "genesisctl.sh mw-scope-start" in out.stdout
+
+
+@pytest.mark.parametrize("want, manager, start_rc, comm, last_line", [
+    (1, True, 0, "1", "[OK]   SIG scope: WORKING"),
+    (1, True, 0, "0", "[WARN] SIG scope: started, but NOT talking to the scope"),
+    (1, True, 1, "0", "[WARN] SIG scope: FAILED to start (exit 1)"),
+    (1, False, 0, "0", "[NOTE] SIG scope: not tried (the microwave IOC manager is not running)"),
+    (0, True, 0, "1", "[NOTE] SIG scope: not tried (--no-microwaves)"),
+])
+def test_start_ends_by_saying_whether_sig_worked(tmp_path, want, manager, start_rc, comm, last_line):
+    """Ells (2026-12-16): after everything else, start.sh says whether the SIG
+    scope worked, failed or was not tried; working = SIG_Comm_Status 1."""
+    text = (ROOT / "start_cooldown/start.sh").read_text()
+    step10 = 'sig_result="not tried' + text.split('sig_result="not tried', 1)[1].split('step "Running now"', 1)[0]
+    summary = text.split("# Elena Long (2026-12-16): whether the SIG scope", 1)[1].split("if ((archive_failed))", 1)[0]
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "logs").mkdir()
+    ctl = tmp_path / "scripts/genesisctl.sh"
+    ctl.write_text('#!/bin/bash\nif [[ "$1" == mw-scope-status ]]; then\n'
+                   f'  printf "Manager command: Run\\nComm_Status: {comm}\\nData_Valid: {comm}\\nVI: 4.1\\n"\n'
+                   f'  exit 0\nfi\nexit {start_rc}\n')
+    ctl.chmod(0o755)
+    script = ("set -uo pipefail\nstep() { :; }\n"
+              f"running() {{ [[ $1 == ioc-manager && {int(manager)} == 1 ]]; }}\n"
+              f"ROOT={tmp_path}\nwant_microwaves={want}\n" + step10 + "echo REST_OF_START\n" + summary)
+    out = subprocess.run(["bash", "-c", script], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stdout + out.stderr
+    lines = [l for l in out.stdout.splitlines() if l.strip()]
+    report = [l for l in lines if "SIG scope:" in l]
+    assert len(report) == 1 and report[0].startswith(last_line), out.stdout
+    assert lines.index(report[0]) > lines.index("REST_OF_START")      # after everything else
+    # and the whole script prints it after "Running now", before its final exit
+    assert text.index("whether the SIG scope") > text.index('step "Running now"')
+    assert text.index("whether the SIG scope") < text.index("if ((archive_failed)); then\n    echo\n    echo \"[FAIL] archive_2")

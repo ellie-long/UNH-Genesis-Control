@@ -4,7 +4,8 @@ DIEWU serial-to-Ethernet gateway.
 
 Two meters, one box
 -------------------
-    separate flowmeter    192.168.1.251:5013
+    separator flowmeter   192.168.1.251:5013   (the fridge's separator, which
+                                               parts liquid from gaseous helium)
     left backing pump     192.168.1.251:5012
 
 Same gateway at 192.168.1.251 that already carries the MKS 902B, the

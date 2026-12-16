@@ -1102,6 +1102,51 @@
     <transparent>true</transparent>
   </widget>
   <widget type="label" version="2.0.0">
+    <name>UCA_VSET_L</name>
+    <x>305</x>
+    <y>685</y>
+    <width>72</width>
+    <height>24</height>
+    <text>Setpoint:</text>
+    <font>
+      <font family="Liberation Sans" style="REGULAR" size="13.0" />
+    </font>
+    <transparent>true</transparent>
+  </widget>
+  <widget type="textentry" version="2.0.0">
+    <name>UCA_VSET_CMD_V</name>
+    <x>380</x>
+    <y>683</y>
+    <width>110</width>
+    <height>25</height>
+    <pv_name>ca://UNH:GEN:MW:PS:VSET_CMD</pv_name>
+    <tooltip>UCA voltage setpoint: the same PV and limits as the Siglent SPD1305X screen's Voltage setpoint (the IOC caps it at its max_voltage). Enabled only while the supply is connected.</tooltip>
+    <enabled>false</enabled>
+    <rules>
+      <rule name="Connected supply required" prop_id="enabled" out_exp="false">
+        <exp bool_exp="pv0 == 1 &amp;&amp; pvSev0 == 0">
+          <value>true</value>
+        </exp>
+        <exp bool_exp="!(pv0 == 1 &amp;&amp; pvSev0 == 0)">
+          <value>false</value>
+        </exp>
+        <pv_name>ca://UNH:GEN:MW:PS:COMM</pv_name>
+      </rule>
+    </rules>
+  </widget>
+  <widget type="label" version="2.0.0">
+    <name>UCA_VSET_U</name>
+    <x>498</x>
+    <y>685</y>
+    <width>30</width>
+    <height>24</height>
+    <text>V</text>
+    <font>
+      <font family="Liberation Sans" style="REGULAR" size="13.0" />
+    </font>
+    <transparent>true</transparent>
+  </widget>
+  <widget type="label" version="2.0.0">
     <name>UCA_I_L</name>
     <x>45</x>
     <y>717</y>
@@ -1170,7 +1215,7 @@
   <widget type="label" version="2.0.0">
     <name>UCA_Error_L</name>
     <x>305</x>
-    <y>685</y>
+    <y>717</y>
     <width>60</width>
     <height>24</height>
     <text>Fault:</text>
@@ -1182,7 +1227,7 @@
   <widget type="textupdate" version="2.0.0">
     <name>UCA_Error_V</name>
     <x>365</x>
-    <y>683</y>
+    <y>715</y>
     <width>175</width>
     <height>25</height>
     <pv_name>ca://UNH:GEN:MW:PS:ERROR</pv_name>

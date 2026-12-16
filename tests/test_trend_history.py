@@ -243,8 +243,9 @@ def test_device_publishes_every_configured_array(th, tmp_path):
     assert recs["PRESS:Pump_Torr"].value[-1] == pytest.approx(0.750062)       # mbar -> Torr
     assert recs["SHELLS:TIME"].EGU == "min" and len(recs["SHELLS:TIME"].value) == 1920   # 2 days at 90 s
     assert recs["Hist_Backfilled"].value == dev.backfilled > 0
-    # 33 + the magnet supply + the two vapour temperatures (Cell_PI was already trended)
-    assert recs["Hist_Sources"].value == 39
+    # 33 + the magnet supply + the two vapour temperatures (Cell_PI was already
+    # trended) + SIG (2026-12-16)
+    assert recs["Hist_Sources"].value == 40
     assert {"MAGNET:FIELD", "MAGNET:CURRENT", "MAGNET:TIME"} <= set(recs)
     assert {"LEVEL:Magnet_LI", "LEVEL:Fridge_LI", "FLOW:SepFlow_SLM", "FLOW:LPump_SLM",
             "FLOW:RPump_SLM", "PRESS:Mano_PI", "PRESS:Pump_Torr_NOW", "PRESS:OVC_Torr_NOW"} <= set(recs)

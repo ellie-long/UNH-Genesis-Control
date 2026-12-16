@@ -11,6 +11,14 @@
 # None of these numbers appear in any live profile or launch script; the
 # guard and a unit test enforce that.
 
+# Live IOCs the replay does not run, by canonical CA port: dropped from every
+# generated address list, so the client sees them as absent.  Never a replay
+# port, never the live one.
+not_simulated:
+  # the optional SIG scope (mw_siglent_sds814x): no emulator; the trend
+  # history's SIG group stays empty in a replay (Elena Long, 2026-12-16)
+  5095: mw_siglent_sds814x
+
 legs:
   cryo:
     manager: configs/target_physical/ioc_manager/settings.yaml

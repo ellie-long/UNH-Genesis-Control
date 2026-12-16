@@ -136,7 +136,7 @@ def leg_entries(stacks: dict, leg: str) -> list[tuple[str, dict, str | None]]:
 
 def canonical_to_replay(stacks: dict, offset: int = 0, root: Path = REPO_ROOT) -> dict[int, int]:
     """Canonical CA port -> replay CA port, for every IOC the replay launches."""
-    mapping: dict[int, int] = {}
+    mapping: dict[int, int | None] = {}
     for leg in ("cryo", "ssrf", "mw", "magnet"):
         if leg not in stacks["legs"]:
             continue
@@ -144,6 +144,10 @@ def canonical_to_replay(stacks: dict, offset: int = 0, root: Path = REPO_ROOT) -
             entry = _load(root / manager)[name]
             mapping[int(entry["ca_server_port"])] = int(spec["ca"]) + offset
     mapping[CANONICAL_FITTER_CA] = int(stacks["legs"]["nmr"]["fitter"]["ca"]) + offset
+    # live IOCs the replay deliberately does not run: dropped from every
+    # address list, so a client reads them as absent (never the live port)
+    for port in stacks.get("not_simulated", {}):
+        mapping.setdefault(int(port), None)
     return mapping
 
 
@@ -158,7 +162,8 @@ def with_companion_legs(legs, stacks: dict) -> tuple:
 
 
 def map_addr_list(value: str, mapping: dict[int, int]) -> str:
-    """'127.0.0.1:5111 127.0.0.1:5112' -> replay ports.  Unmapped -> error."""
+    """'127.0.0.1:5111 127.0.0.1:5112' -> replay ports.  Unmapped -> error;
+    mapped to None (stacks.yaml not_simulated) -> left out."""
     out = []
     for token in str(value).split():
         m = _ADDR_TOKEN.match(token)
@@ -168,7 +173,8 @@ def map_addr_list(value: str, mapping: dict[int, int]) -> str:
         if port not in mapping:
             raise ValueError(f"epics_addr_list port {port} has no replay IOC "
                              "(add it to cooldown_sim/stacks.yaml)")
-        out.append(f"{LOOPBACK}:{mapping[port]}")
+        if mapping[port] is not None:
+            out.append(f"{LOOPBACK}:{mapping[port]}")
     return " ".join(out)
 
 

@@ -2,7 +2,8 @@
 # Start the whole Genesis live system (in WSL or Linux) for a cool-down:
 # cryo stack (+ Pi bridges), trend history, magnet IOC, online fitter, Ben's
 # archive_2 archiver, PyNMR, Phoebus with the Panopticon,
-# then the microwave stack (you type READY at its physical-sequence prompt).
+# then the microwave stack (you type READY at its physical-sequence prompt),
+# then the optional SIG scope IOC (a failure there never stops anything).
 # See Cooldown-Quick-Start-Guide.md at the top of the repository, and
 # common.sh for the folder layout and the settings you can change.
 #
@@ -208,11 +209,63 @@ if ((want_microwaves)); then
     fi
 fi
 
+sig_result="not tried (--no-microwaves)"      # reported again at the very end
+if ((want_microwaves)); then
+    # Elena Long (2026-12-16): the optional SIG scope IOC (the microwave power
+    # monitor; the Panopticon's SIG value and plot).  Ells: try to start it, but
+    # if it fails, carry on with everything else.  It runs under the microwave
+    # IOC manager, so it can only be asked for once that manager is up.
+    step "10. SIG scope (optional)"
+    sig_retry="$ROOT/scripts/genesisctl.sh mw-scope-start"
+    if running mw_siglent_sds814x; then
+        echo "[UP] already running"
+        sig_result=up
+    elif ! running ioc-manager; then
+        echo "[SKIP] the microwave IOC manager is not running; start the SIG scope later with:"
+        echo "       $sig_retry"
+        sig_result="not tried (the microwave IOC manager is not running)"
+    else
+        timeout 60 ./scripts/genesisctl.sh mw-scope-start > logs/sig_scope_start.log 2>&1
+        sig_rc=$?
+        if ((sig_rc == 0)); then
+            echo "[STARTED] SIG on the Panopticon fills in once the scope connects"
+            echo "          check it with: $ROOT/scripts/genesisctl.sh mw-scope-status"
+            sig_result=up
+        else
+            sig_result="FAILED to start (exit $sig_rc)"
+            echo "[WARN] the SIG scope did not start (exit $sig_rc); everything else carries on."
+            tail -3 logs/sig_scope_start.log | sed 's/^/       /'
+            echo "       Log: $ROOT/logs/sig_scope_start.log.  Try again with: $sig_retry"
+        fi
+    fi
+fi
+
 step "Running now"
 genesis_sessions | sed 's/^/  /'
 "$PY" "$ROOT/archive_2/run.py" all status 2>&1 | sed 's/^/  archive_2 /'
 echo
 echo "Stop everything (and copy the data) with: $ROOT/start_cooldown/stop.sh"
+
+# Elena Long (2026-12-16): whether the SIG scope worked, last, so it is not
+# lost in the output above (Ells).  "Worked" means its IOC is talking to the
+# scope (SIG_Comm_Status = 1), not only that a start was requested.
+echo
+if [[ "$sig_result" == up ]]; then
+    sig_status="$(timeout 20 ./scripts/genesisctl.sh mw-scope-status 2>&1)"
+    if grep -qE "^Comm_Status: 1(\.0)?[[:space:]]*$" <<<"$sig_status"; then
+        echo "[OK]   SIG scope: WORKING (its IOC is talking to the scope)"
+    else
+        echo "[WARN] SIG scope: started, but NOT talking to the scope (yet); everything else is up."
+        grep -E "^(Comm_Status|Data_Valid|Last_Error):" <<<"$sig_status" | sed 's/^/       /'
+        echo "       Check again: $ROOT/scripts/genesisctl.sh mw-scope-status"
+    fi
+elif [[ "$sig_result" == FAILED* ]]; then
+    echo "[WARN] SIG scope: $sig_result; everything else is up. Log: $ROOT/logs/sig_scope_start.log"
+    echo "       Try again: $ROOT/scripts/genesisctl.sh mw-scope-start"
+else
+    echo "[NOTE] SIG scope: $sig_result.  Start it with: $ROOT/scripts/genesisctl.sh mw-scope-start"
+fi
+
 if ((archive_failed)); then
     echo
     echo "[FAIL] archive_2 did not start every recorder (step 6): data is NOT being recorded."

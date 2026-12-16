@@ -65,6 +65,11 @@ control from the Magnet screen is enabled without asking; `start.sh
   microwave start sets the UCA, then asks **you** to type `READY`. The
   script never answers a safety prompt for you.
 
+After the microwaves it tries to start the SIG scope, for the Panopticon's SIG
+reading and plot. If the scope doesn't start, the script prints `[WARN]` with
+the command to try again, and carries on. The last thing it prints says
+whether SIG is working, failed or wasn't tried.
+
 **PyNMR.** If PyNMR isn't running yet, the script starts it the way you
 would by hand:
 

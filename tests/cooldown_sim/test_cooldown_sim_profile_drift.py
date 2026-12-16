@@ -156,3 +156,15 @@ def test_port_offset_applies_everywhere(tmp_path):
     assert fridge.ca == 6121 and fridge.pva == 6221
     settings = yaml.safe_load(Path(fridge.folder, "settings.yaml").read_text())
     assert settings["ls224_fridge"]["port"] == 16017
+
+
+def test_not_simulated_iocs_are_left_out_of_address_lists():
+    """The SIG scope (Elena Long, 2026-12-16): the trend history reads it live,
+    the replay has no emulator, so its port is dropped, never passed through."""
+    from cooldown_sim import profile
+    stacks = profile._load(profile.REPO_ROOT / "cooldown_sim" / "stacks.yaml")
+    mapping = profile.canonical_to_replay(stacks)
+    assert mapping[5095] is None
+    assert profile.map_addr_list("127.0.0.1:5095 127.0.0.1:5100", mapping) == f"127.0.0.1:{mapping[5100]}"
+    with pytest.raises(ValueError):
+        profile.map_addr_list("127.0.0.1:5999", mapping)

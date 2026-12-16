@@ -83,9 +83,27 @@ the session.
   magnet controller, and **Fridge** on the Fridge Space card the fridge
   screen.
 * **Grey "not in Genesis yet" boxes** are LabVIEW-era readouts that Genesis
-  does not have an instrument IOC for yet (Pirani, lab thermocouples, magnet
-  power supply, EPR, SIG, slow sweep). The LHe levels, flowmeters and
-  Manometer-Lo are live.
+  does not have an instrument IOC for yet (Pirani, lab thermocouples, the EPR
+  lock-in, coils and field sweep). The LHe levels, flowmeters, Manometer-Lo,
+  magnet supply and SIG are live.
+* **SIG** (the microwave power monitor; lower voltage = more power) is plotted
+  against time in the EPR card's plot box, with its reading beside it, until
+  the EPR is read (2026-12-16). It needs the optional SIG scope IOC, which
+  `start.sh` tries to start last.
+* **Slowsweep** drives the microwave supervisor's step-and-dwell sweep, the
+  same as the Microwave screen: Start, Stop, Step (GHz) and Dwell (s), then
+  Start sweep / Stop sweep. The supervisor refuses a sweep outside the
+  frequency window; a sweep never turns RF on.
+* **Frequency SP (GHz)** and **UCA voltage SP (V)** on the Microwaves card,
+  each under its reading, set the microwave output frequency and the UCA
+  supply's voltage. The frequency works as on the Operator Supervisor screen
+  (the supervisor refuses one outside its window); the UCA voltage as the
+  Setpoint on the Microwave and SPD1305X screens (the UCA IOC caps it at its
+  max_voltage; it can be typed into only while the supply is connected). They
+  replaced the UCA output indicator, which is on the Microwave screen's UCA
+  card; RF state and RF permissive share the middle column.
+* The slow sweep, these two setpoints and the Flows view's heat baseline are
+  the only controls on this otherwise read-only screen.
 * **Pressures are all in Torr.** The TPG 262 reads in whatever unit its front
   panel is set to (`Pump_Unit`); the trend-history IOC follows that unit and
   converts, so the Roots gauges show Torr either way (1 atm = 760 Torr).

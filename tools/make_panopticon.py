@@ -16,7 +16,15 @@ yet", with no PV, in the place the DAQ shows them, so they can be wired
 later: each one is a widget named ``Placeholder_<key>``.
 
 Like the main Cryo screen, the overview is read-only: no PV writes, only
-links to the subsystem screens, where the controls are.
+links to the subsystem screens, where the controls are.  The exceptions
+(Ells, 2026-12-16): the Flows view's heat baseline; the Slowsweep card's
+controls, which drive the microwave supervisor's step-and-dwell sweep exactly
+as the Microwave screen does (the supervisor checks every point against the
+frequency window); and the Microwaves card's two setpoints: the output
+frequency, the supervisor's OutputFrequency as on its Operator Supervisor
+screen (the supervisor refuses a frequency outside its window), and the UCA
+voltage, the same PV and connected-only rule as the Microwave and SPD1305X
+screens (the UCA IOC caps it at its max_voltage).
 
 Trend windows follow the DAQ screen (magnet thermometry 15 min, fridge
 thermometry 40 min, pressures 1 h, polarization 3 h, shells vacuum 2 days).
@@ -278,6 +286,48 @@ def entry(pv, x, y, w, h, name, tooltip=None):
             f"<horizontal_alignment>1</horizontal_alignment><show_units>false</show_units>{tip}</widget>")
 
 
+def logic_entry(pv, x, y, w, h, name, prec, tooltip=None):
+    """A box the operator types a number into, written to a Genesis logic PV
+    (the microwave supervisor's sweep settings), never an instrument's."""
+    assert pv.startswith(f"{MW}:SUP:Sweep"), "only the supervisor's sweep settings are written from here"
+    tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
+    return (f'<widget type="textentry" version="3.0.0"><name>{name}</name>'
+            f"<pv_name>ca://{escape(pv)}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"{font(11, True)}<background_color>{col(WHITE)}</background_color><precision>{prec}</precision>"
+            f"<horizontal_alignment>1</horizontal_alignment><show_units>false</show_units>{tip}</widget>")
+
+
+def uca_setpoint_entry(x, y, w, h, name):
+    """The UCA supply's voltage setpoint (Ells, 2026-12-16): the same PV and
+    rule as the Microwave and SPD1305X screens' Setpoint, typed into only while
+    the supply is connected; the UCA IOC caps it at its max_voltage."""
+    pv, comm = f"{MW}:PS:VSET_CMD", f"{MW}:PS:COMM"
+    tip = ("UCA voltage setpoint (V): as on the Microwave screen and the SPD1305X screen; "
+           "the UCA IOC caps it at its max_voltage. Enabled only while the supply is connected.")
+    rule = ('<rules><rule name="Connected supply required" prop_id="enabled" out_exp="false">'
+            '<exp bool_exp="pv0 == 1 &amp;&amp; pvSev0 == 0"><value>true</value></exp>'
+            '<exp bool_exp="!(pv0 == 1 &amp;&amp; pvSev0 == 0)"><value>false</value></exp>'
+            f"<pv_name>ca://{comm}</pv_name></rule></rules>")
+    return (f'<widget type="textentry" version="3.0.0"><name>{name}</name>'
+            f"<pv_name>ca://{pv}</pv_name><x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
+            f"{font(11, True)}<background_color>{col(WHITE)}</background_color><precision>3</precision>"
+            f"<horizontal_alignment>0</horizontal_alignment><show_units>false</show_units>"
+            f"<enabled>false</enabled>{rule}<tooltip>{escape(tip)}</tooltip></widget>")
+
+
+def frequency_setpoint_entry(x, y, w, h, name):
+    """The microwave output frequency setpoint (Ells, 2026-12-16): the
+    supervisor's OutputFrequency, typed in as on the Microwave Operator
+    Supervisor screen; the supervisor refuses a frequency outside its window."""
+    tip = ("Microwave output frequency setpoint (GHz): as on the Operator Supervisor screen; "
+           "the supervisor refuses a frequency outside its window.")
+    return (f'<widget type="textentry" version="3.0.0"><name>{name}</name>'
+            f"<pv_name>ca://{MW}:SUP:OutputFrequency</pv_name><x>{x}</x><y>{y}</y><width>{w}</width>"
+            f"<height>{h}</height>{font(11, True)}<background_color>{col(WHITE)}</background_color>"
+            f"<precision>5</precision><horizontal_alignment>0</horizontal_alignment>"
+            f"<show_units>false</show_units><tooltip>{escape(tip)}</tooltip></widget>")
+
+
 def progress(pv, x, y, w, h, name, rgb, tooltip=None):
     """A 0-100 % bar."""
     tip = f"<tooltip>{escape(tooltip)}</tooltip>" if tooltip else ""
@@ -341,7 +391,7 @@ def hist(group, key):
 
 #: time unit of each trend-history group (configs/target_physical/trend_history)
 HIST_UNITS = {"MAG": "min", "FRIDGE": "min", "PRESS": "min", "POL": "min", "SHELLS": "min",
-              "LEVEL": "min", "FLOW": "min", "CART": "min", "MAGNET": "min"}
+              "LEVEL": "min", "FLOW": "min", "CART": "min", "MAGNET": "min", "SIG": "min"}
 #: how much each trend-history group keeps (its window), for the large views' notes
 HIST_KEEPS = {"SHELLS": "2 days", "MAGNET": "2 h"}
 HIST_KEEPS_DEFAULT = "6 h"
@@ -679,7 +729,7 @@ FRIDGE_READOUTS = (
 #: the Fridge Space pressures plot, on the Panopticon and in its large view.
 #: The history IOC converts the TPG 262 from its display unit to Torr
 #: (Pump_Torr, OVC_Torr).  1-1000 Torr, log (Elena Long, 2026-10-24).
-PRESSURES_TITLE = "Pressures (Torr, log)"
+PRESSURES_TITLE = "Pressure"            # Ells, 2026-12-16 (was "Pressures (Torr, log)")
 PRESSURE_TRACES = [("Mano. Hi", "Cell_PI", (230, 110, 0), 0),
                    ("Mano. Lo", "Mano_PI", (0, 140, 60), 0),
                    ("Roots top", "Pump_Torr", (220, 0, 160), 0),
@@ -727,7 +777,7 @@ def flows_heat():
     return w
 
 #: the Shells Space vacuum plot, on the Panopticon and in its large view
-SHELLS_TITLE = "Shells (insulating) vacuum, log"
+SHELLS_TITLE = "Shells"                 # Ells, 2026-12-16 (was "Shells (insulating) vacuum, log")
 SHELLS_TRACES = [("IONIVAC", "Ion_PI", (110, 50, 200), 0)]
 SHELLS_AXIS = ("Torr", True, 1e-8, 1e-3)
 
@@ -774,7 +824,7 @@ def fridge_space():
                           PRESSURE_TRACES, [PRESSURE_AXIS], 60))
     w.append(key(12, 666, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
     w.append(key(12, 679, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
-    w.append(history_plot("FridgeThermometry", "Fridge thermometry (K); black: vapor T", 188, 314, 282, 224, "FRIDGE",
+    w.append(history_plot("FridgeThermometry", "Thermometry", 188, 314, 282, 224, "FRIDGE",
                           [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()] + [VAPOR_TRACE],
                           [("K", False, 0, 300)], 40,       # linear (Elena Long, 2026-10-24)
                           script=fridge_range_script()))
@@ -1411,9 +1461,18 @@ def holeburning():
     return w
 
 
+#: the right-hand column's two rows of cards (Ells, 2026-12-16): the upper
+#: cards (Superconducting Magnet, Microwaves) lost their third row (the Fringe
+#: field screen button; SIG and the Magic +/- placeholder), and the lower ones
+#: (EPR, Slowsweep) took the height, for a taller SIG plot
+UPPER_Y, UPPER_H = 572, 114
+LOWER_Y = UPPER_Y + UPPER_H + 4
+LOWER_H = 911 - LOWER_Y
+
+
 def sc_magnet():
-    x, y = 1002, 572
-    w = [card("Superconducting Magnet", x, y, 445, 166, "SCMagnet", ("Magnet", "genesis_magnet.bob"))]
+    x, y = 1002, UPPER_Y
+    w = [card("Superconducting Magnet", x, y, 445, UPPER_H, "SCMagnet", ("Magnet", "genesis_magnet.bob"))]
     # the IPS120-10 supply (magnet_ioc): the magnet's own current (the supply's
     # while driven, the persistent current while persistent) and the field from
     # the NMR-measured equation
@@ -1425,53 +1484,87 @@ def sc_magnet():
     w.append(field("Fringe field (LS455)", f"{CRYO}:FIELD:Fringe_FieldT", 1156, 642, 140, 11, prec=3, fmt=2))
     w.append(field("Gaussmeter reading", f"{CRYO}:FIELD:Fringe_Field", 1302, 642, 90, 11, prec=3, fmt=2))
     w.append(update(f"{CRYO}:FIELD:Fringe_Unit", 1394, 657, 48, 21, 10))
-    w.append(open_button("Fringe field screen", "genesis_cryo_field.bob", 1156, 688, 140, 24))
+    # no Fringe field screen button (Ells, 2026-12-16): the Magnet screen,
+    # from this card's header, has the fringe field and its calibration plot
     return w
 
 
 def microwaves():
-    x, y = 1451, 572
-    w = [card("Microwaves", x, y, 445, 166, "Microwaves", ("Microwave screen", "genesis_microwave.bob"))]
+    x, y = 1451, UPPER_Y
+    w = [card("Microwaves", x, y, 445, UPPER_H, "Microwaves", ("Microwave screen", "genesis_microwave.bob"))]
     w.append(field("Output frequency", f"{MW}:SUP:OutputFrequencyRBV", 1459, 602, 140, 11, prec=4))
     w.append(field("Source power", f"{MW}:SRC:MW_PWRI", 1605, 602, 140, 11, prec=1))
     w.append(field("UCA voltage", f"{MW}:PS:VMEAS", 1751, 602, 140, 11, prec=3))
-    w.append(field("UCA output", f"{MW}:PS:OUTPUT_RBV", 1459, 642, 140, 11))
-    w.append(label("RF state", 1605, 642, 80, 15, 9, False, MUTED))
-    w.append(led(f"{MW}:SUP:RFActual", 1605, 660, 18, valid_pv=f"{MW}:SUP:RFValid"))
-    w.append(update(f"{MW}:SUP:RFState", 1627, 657, 118, 21, 11, True))
-    w.append(label("RF permissive", 1751, 642, 120, 15, 9, False, MUTED))
-    w.append(led(f"{MW}:SUP:RFPermissive", 1751, 660, 18))
-    w.append(update(f"{MW}:SUP:RFPermissive", 1773, 657, 118, 21, 11, True))
-    w.append(placeholder("SIG", "SIG (V)", 1459, 682, 140, "SIG signal"))
-    w.append(label("Magic +/-: on the Microwave screen once the constants are certified", 1605, 690, 286, 36, 8,
-                   False, GREY_TEXT, GREY_FILL, italic=True, wrap=True, name="Placeholder_Magic",
-                   tooltip="Magic +/- microwave frequencies: not on the read-only overview"))
+    # Ells (2026-12-16): each setpoint under its reading, the frequency under
+    # the output frequency, the UCA voltage under the UCA voltage, in place of
+    # the UCA output indicator (on the Microwave screen's UCA card); RF state
+    # and RF permissive share the middle column, half each.
+    w.append(label("Frequency SP (GHz)", 1459, 642, 140, 15, 9, False, MUTED))
+    w.append(frequency_setpoint_entry(1459, 657, 140, 21, "MW_Freq_CMD"))
+    w.append(label("RF state", 1605, 642, 68, 15, 9, False, MUTED))
+    w.append(led(f"{MW}:SUP:RFActual", 1605, 660, 16, valid_pv=f"{MW}:SUP:RFValid"))
+    w.append(update(f"{MW}:SUP:RFState", 1623, 657, 50, 21, 9, True))
+    w.append(label("RF permissive", 1675, 642, 70, 15, 9, False, MUTED))
+    w.append(led(f"{MW}:SUP:RFPermissive", 1675, 660, 16))
+    w.append(update(f"{MW}:SUP:RFPermissive", 1693, 657, 52, 21, 9, True))
+    w.append(label("UCA voltage SP (V)", 1751, 642, 140, 15, 9, False, MUTED))
+    w.append(uca_setpoint_entry(1751, 657, 140, 21, "UCA_VSET_CMD"))
+    # SIG's reading is beside its plot in the EPR card now, and Magic +/- are
+    # on the Microwave screen, where they work (Ells, 2026-12-16)
     return w
+
+
+#: SIG (the microwave power monitor) vs time, in the EPR card for now
+SIG_TITLE = "SIG"
+SIG_TRACES = [("SIG", "SIG_VI", (150, 40, 160), 0)]
+SIG_AXIS = ("V", False, 0, 10)
 
 
 def epr():
-    x, y = 1002, 742
-    w = [card("EPR", x, y, 445, 169, "EPR")]
-    w.append(placeholder_plot("EPRSignal", "EPR signal vs field", 1010, 772, 280, 132, "EPR lock-in"))
+    x, y = 1002, LOWER_Y
+    w = [card("EPR", x, y, 445, LOWER_H, "EPR")]
+    # Temporary (Ells, 2026-12-16): until the EPR is read, its plot box shows
+    # SIG, the microwave power monitor, against time, with SIG's reading to its
+    # right.  Put the EPR signal back here (placeholder_plot "EPRSignal", "EPR
+    # signal vs field") when it is.
+    w.append(history_plot("SIG", SIG_TITLE, 1010, y + 30, 280, LOWER_H - 38, "SIG", SIG_TRACES, [SIG_AXIS], 60))
+    # the SIG scope's CH1 mean (optional IOC: genesisctl.sh mw-scope-start)
+    w.append(field("SIG (V)", f"{MW}:SCOPE:SIG_VI", 1298, y + 30, 140, 11, prec=3))
     for i, (key, cap, what) in enumerate((("EPRLockIn", "Lock-in", "EPR lock-in amplifier"),
                                           ("EPRCoils", "EPR coils", "EPR sweep coils"),
                                           ("EPRFieldSweep", "Field sweep", "EPR field sweep"))):
-        w.append(placeholder(key, cap, 1298, 772 + i * 44, 140, what))
+        w.append(placeholder(key, cap, 1298, y + 30 + (i + 1) * 44, 140, what))
     return w
 
 
+#: the Slowsweep card's settings: (key, caption, PV suffix, precision, tooltip)
+SWEEP_SETTINGS = (
+    ("Start", "Start (GHz)", "SweepStart", 5, "First frequency of the sweep (GHz)"),
+    ("Stop", "Stop (GHz)", "SweepStop", 5, "Last frequency of the sweep (GHz)"),
+    ("Step", "Step (GHz)", "SweepStep", 5, "Frequency step between points (GHz; 0.001 = 1 MHz)"),
+    ("Dwell", "Dwell (s)", "SweepDwell", 1, "Time at each frequency, from when it is set (s)"),
+)
+
+
 def slowsweep():
-    x, y = 1451, 742
-    w = [card("Slowsweep", x, y, 445, 169, "Slowsweep")]
-    w.append(label(f"DAQ slow sweep (step time, frequency step): {NOT_YET}", 1459, 772, 429, 30, 9, False,
-                   GREY_TEXT, GREY_FILL, align=1, italic=True, wrap=True, name="Placeholder_SlowSweep",
-                   tooltip=f"DAQ slow sweep: {NOT_YET}"))
-    w.append(label("Microwave supervisor software sweep:", 1459, 806, 429, 16, 9, True, MUTED))
-    w.append(inline("State", f"{MW}:SUP:SweepState", 1459, 826, 70, 120))
-    w.append(inline("Progress", f"{MW}:SUP:SweepProgress", 1459, 850, 70, 120, prec=1))
-    w.append(inline("Frequency", f"{MW}:SUP:SweepCurrentFrequency", 1459, 874, 70, 120, prec=4))
-    w.append(inline("Step", f"{MW}:SUP:SweepStep", 1680, 826, 60, 140, prec=4))
-    w.append(inline("Dwell", f"{MW}:SUP:SweepDwell", 1680, 850, 60, 140, prec=1))
+    """The DAQ's slow sweep: the microwave supervisor's step-and-dwell sweep,
+    with the same settings and Start / Stop as the Microwave screen (Ells,
+    2026-12-16).  The supervisor refuses a sweep that leaves the frequency
+    window or has no Vaunix; a sweep changes the frequency only, never RF."""
+    x, y = 1451, LOWER_Y
+    w = [card("Slowsweep", x, y, 445, LOWER_H, "Slowsweep")]
+    for i, (key, cap, suffix, prec, tip) in enumerate(SWEEP_SETTINGS):
+        sx = 1459 + i * 107
+        w.append(label(cap, sx, y + 32, 100, 15, 9, False, MUTED))
+        w.append(logic_entry(f"{MW}:SUP:{suffix}", sx, y + 47, 100, 26, f"Sweep_{key}", prec, tip))
+    w.append(write_button("Start sweep", f"{MW}:SUP:SweepStartCommand", 1, 1459, y + 86, 150, 30, "Sweep_Start_Cmd",
+                          "Start the slow sweep with the settings above (no pop-up, as on the Microwave screen)"))
+    w.append(write_button("Stop sweep", f"{MW}:SUP:SweepStopCommand", 1, 1615, y + 86, 150, 30, "Sweep_Stop_Cmd",
+                          "Stop the sweep; the frequency stays where it is"))
+    w.append(update(f"{MW}:SUP:SweepState", 1771, y + 86, 117, 30, 11, True))
+    w.append(inline("Progress", f"{MW}:SUP:SweepProgress", 1459, y + 130, 70, 110, prec=1))
+    w.append(inline("Frequency", f"{MW}:SUP:SweepCurrentFrequency", 1645, y + 130, 75, 168, prec=5))
+    w.append(inline("Error", f"{MW}:SUP:SweepError", 1459, y + 160, 70, 359))
     return w
 
 
@@ -1492,6 +1585,14 @@ def large_view_note(view: str) -> str:
     return (f"Time is in {unit} before now (0 = newest). The plot opens on the last {shown}, like the "
             f"Panopticon; the trend history keeps {HIST_KEEPS.get(group, HIST_KEEPS_DEFAULT)}. "
             "Zoom and pan with the plot's toolbar.")
+
+
+def large_view_note_y(view: str) -> int:
+    """Top of a large view's note: its usual place, or lower when the readings
+    reach that far (each reading is 72 px from y 88 and ends 62 px down)."""
+    v = LARGE_VIEWS[view]
+    last_end = 88 + (len(v["plot"][3]) - 1) * 72 + 62
+    return max(340 if "extra" in v else 392, last_end + 12)
 
 
 def build_large(view: str) -> str:
@@ -1516,7 +1617,9 @@ def build_large(view: str) -> str:
         w.append(rect(1112, y + 3, 18, 18, rgb, name=f"Swatch_{k}"))
         w.append(label(f"{name} ({v['unit']})", 1136, y, 254, 24, 13, True, rgb))
         w.append(update(v["now"][k], 1112, y + 26, 278, 36, 18, True, fmt=fmt, prec=prec, name=f"Now_{k}"))
-    w.append(label(large_view_note(view), 1112, 340 if "extra" in v else 392, 278, 110, 11, False, MUTED,
+    # below the last reading (Ells, 2026-12-16: with five, the Magnet thermometry
+    # note sat on top of M5's)
+    w.append(label(large_view_note(view), 1112, large_view_note_y(view), 278, 110, 11, False, MUTED,
                    wrap=True, valign=0))
     if "extra" in v:
         w.extend(v["extra"]())

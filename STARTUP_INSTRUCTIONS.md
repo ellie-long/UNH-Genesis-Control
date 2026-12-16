@@ -154,6 +154,13 @@ USB was connected after both.
 ./scripts/microwave_physical.sh start
 ```
 
+**9. SIG scope** (optional), once the microwave stack is up. It gives the
+Panopticon its SIG reading and plot; nothing else depends on it.
+```bash
+./scripts/genesisctl.sh mw-scope-start
+./scripts/genesisctl.sh mw-scope-status       # Comm_Status and Data_Valid should be 1
+```
+
 ## 4. Check that it's all up
 
 ```bash

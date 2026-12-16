@@ -425,5 +425,29 @@ class MicrowaveGUI(unittest.TestCase):
             self.assertIn(pv, pvs)
 
 
+class UcaSetpointOnMainScreen(unittest.TestCase):
+    """Ells (2026-12-16): the UCA voltage setpoint on the Microwave screen,
+    beside the measured voltage, doing exactly what the SPD1305X screen's
+    Voltage setpoint does: the same PV, enabled only while connected."""
+
+    def test_same_pv_and_rule_as_the_spd1305x_screen(self):
+        def widget(path, name):
+            return next(w for w in parse(path).iter("widget") if w.findtext("name") == name)
+        main, uca = widget(MAIN, "UCA_VSET_CMD_V"), widget(UCA, "VSET_CMD_V")
+        self.assertEqual(main.attrib["type"], uca.attrib["type"])
+        self.assertEqual(main.findtext("pv_name"), uca.findtext("pv_name").replace("$(P)", "UNH:GEN:MW:PS"))
+        self.assertEqual(main.findtext("enabled"), uca.findtext("enabled"))
+        def rules(w):
+            return [(r.attrib, [(e.attrib, e.findtext("value")) for e in r.iter("exp")],
+                     [n.text for n in r.iter("pv_name")]) for r in w.iter("rule")]
+        self.assertEqual(rules(main), [(a, e, [n.replace("$(P)", "UNH:GEN:MW:PS") for n in pvs])
+                                       for a, e, pvs in rules(uca)])
+        # on the measured voltage's row, to its right
+        vmeas = widget(MAIN, "UCA_V_V")
+        self.assertEqual(main.findtext("y"), vmeas.findtext("y"))
+        self.assertGreater(int(main.findtext("x")), int(vmeas.findtext("x")) + int(vmeas.findtext("width")))
+        self.assertIn("ca://UNH:GEN:MW:PS:VSET_CMD", widget_pvs(MAIN, {"textentry"}))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -113,6 +113,13 @@ Magnet control from Phoebus is enabled without asking (Ells, 2026-12-14);
 microwaves. Plug the Vaunix USB in first. Utsav's start then sets the UCA and
 asks **you** to type READY.
 
+After the microwaves it tries to start the optional SIG scope IOC (the
+Panopticon's SIG value and plot). If that fails it prints `[WARN]` and the
+command to try again (`scripts/genesisctl.sh mw-scope-start`), and the rest of
+the start carries on (Ells, 2026-12-16). Its very last lines say whether SIG
+is WORKING (its IOC is talking to the scope), started but not talking yet,
+FAILED, or was not tried.
+
 Options: `--no-pynmr`, `--no-phoebus`, `--no-microwaves`, `--magnet-read-only`. Run `start.sh`
 again at any time to start whatever is missing.
 

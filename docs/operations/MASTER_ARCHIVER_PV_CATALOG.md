@@ -74,9 +74,9 @@ for timestamps, `value`, `quality`, `age_s`, and other CSV columns.
 | `UNH:GEN:CRYO:FLOW:RIGHT:RPump_Status` | Right pump flowmeter status | — | Status / diagnostic | Config DESC |
 | `UNH:GEN:CRYO:FLOW:SEP:COMM` | Cryo FLOW / SEP communications status | — | Connectivity status | Name-derived; verify |
 | `UNH:GEN:CRYO:FLOW:SEP:MAN:flowmeter_sep_time` | IOC heartbeat/time record for flowmeter sep; encoding to verify | — | Timestamp / heartbeat | Name-derived; verify |
-| `UNH:GEN:CRYO:FLOW:SEP:SepFlow_Raw` | Separate flowmeter, as reported | slm | Signal / verify | Config DESC |
-| `UNH:GEN:CRYO:FLOW:SEP:SepFlow_SLM` | Separate flowmeter, corrected | slm | Flow measurement | Config DESC |
-| `UNH:GEN:CRYO:FLOW:SEP:SepFlow_Status` | Separate flowmeter status | — | Status / diagnostic | Config DESC |
+| `UNH:GEN:CRYO:FLOW:SEP:SepFlow_Raw` | Separator flow, as the meter reports | slm | Signal / verify | Config DESC |
+| `UNH:GEN:CRYO:FLOW:SEP:SepFlow_SLM` | Separator flow, Raw x correction factor | slm | Flow measurement | Config DESC |
+| `UNH:GEN:CRYO:FLOW:SEP:SepFlow_Status` | Separator flowmeter status | — | Status / diagnostic | Config DESC |
 | `UNH:GEN:CRYO:FRIDGE:COMM` | Cryo FRIDGE communications status | — | Connectivity status | Name-derived; verify |
 | `UNH:GEN:CRYO:FRIDGE:F10_RI` | Fridge F10 raw sensor resistance | ohm | Physical measurement | Lake Shore 224 driver |
 | `UNH:GEN:CRYO:FRIDGE:F10_Status` | Fridge F10 sensor reading validity/status | text | Diagnostic status | Lake Shore 224 driver |
