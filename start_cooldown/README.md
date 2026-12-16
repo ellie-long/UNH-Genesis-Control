@@ -153,10 +153,11 @@ PR #6 (2026-12-15) the cryo and microwave stacks' own archivers do not run
 either: `archive_2` is the only recorder, and the Panopticon's trends refill
 from it (one point a minute). If a recorder does not start, `start.sh` says
 `[FAIL]` at step 6 and again at the end (and exits 1), but starts the rest;
-`stop.sh` likewise goes on with the shutdown. Its viewer is not opened at start-up; open
-it when wanted with
-`archive_2/gui/open_archive.sh`. `python archive_2/run.py all status` says
-whether its four recorders are up.
+`stop.sh` likewise goes on with the shutdown. Its viewer (recording state, the
+save rate, history, burns) opens with the Panopticon, as a second tab in the
+same Phoebus (Issue #9, Ben, 2026-12-16), and the Panopticon's **Archive**
+button reopens it; `archive_2/gui/open_archive.sh` opens it on its own.
+`python archive_2/run.py all status` says whether its four recorders are up.
 
 It records 107 of the master archiver's 460 PVs: what it does not
 (polarization among them) is listed in `docs/ARCHIVE_2_COVERAGE_GAPS.md`

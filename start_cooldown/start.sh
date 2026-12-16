@@ -141,7 +141,8 @@ step "6. Archiver (read-only): Ben's archive_2"
 # 2026-12-15): the cryo, magnet and microwave controls matter more than the record.
 archive_failed=0
 if "$PY" "$ROOT/archive_2/run.py" all start --no-gui 2>&1 | sed 's/^/[archive_2] /'; then
-    echo "          its viewer: $ROOT/archive_2/gui/open_archive.sh"
+    echo "          its viewer opens as a tab beside the Panopticon (step 8; Archive button there),"
+    echo "          or on its own: $ROOT/archive_2/gui/open_archive.sh"
 else
     archive_failed=1
     echo "[FAIL] archive_2 did not start every recorder: that data is NOT being recorded."
@@ -174,12 +175,14 @@ if ((want_pynmr)); then
 fi
 
 if ((want_phoebus)); then
-    step "8. Phoebus: the Panopticon"
+    step "8. Phoebus: the Panopticon and the archive viewer"
     # the Panopticon itself, not any Phoebus (archive_2's viewer is one too; Ben, PR #6)
     if pgrep -f "[p]anopticon_live.ini" >/dev/null; then echo "[UP] already open"; else
         # in a screen session so it outlives this terminal
-        screen -dmS genesis-phoebus bash -c "cd '$ROOT' && java -jar '$PHOEBUS_JAR' -settings configs/phoebus/panopticon_live.ini -resource 'file://$ROOT/gui/genesis_panopticon.bob' >> '$HOME/phoebus_live.log' 2>&1"
-        echo "[STARTED] the Panopticon opens in ~20 s"
+        # Issue #9 (Ben, 2026-12-16): archive_2's viewer opens with it, as a tab in
+        # the same Phoebus (its recorders' ports are in panopticon_live.ini)
+        screen -dmS genesis-phoebus bash -c "cd '$ROOT' && java -jar '$PHOEBUS_JAR' -settings configs/phoebus/panopticon_live.ini -resource 'file://$ROOT/gui/genesis_panopticon.bob' -resource 'file://$ROOT/archive_2/gui/overview.bob' >> '$HOME/phoebus_live.log' 2>&1"
+        echo "[STARTED] the Panopticon opens in ~20 s, with archive_2's viewer as a second tab"
     fi
 fi
 

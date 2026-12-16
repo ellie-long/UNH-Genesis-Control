@@ -79,7 +79,8 @@ the session.
   (~15 s). The baseline is a number in the trend-history IOC, and is
   forgotten when that IOC restarts.
 * **Buttons** in the top header open the Cryo, Microwave, ssRF, NMR-fitter
-  and Magnet screens. **Magnet** on the Superconducting Magnet card opens the
+  and Magnet screens, and **Archive** Ben's archive_2 viewer (recording state,
+  save rate, history, burns; `start.sh` opens it as a second tab). **Magnet** on the Superconducting Magnet card opens the
   magnet controller, and **Fridge** on the Fridge Space card the fridge
   screen.
 * **Grey "not in Genesis yet" boxes** are LabVIEW-era readouts that Genesis

@@ -654,6 +654,12 @@ def nmr_plot(x, y, w, h):
 
 
 # ------------------------------------------------------------------ panels
+#: the header's screen buttons, left to right (paths from this screen's folder)
+HEADER_SCREENS = (("Cryo", "genesis_cryo.bob"), ("Microwave", "genesis_microwave.bob"),
+                  ("ssRF", "genesis_ssrf.bob"), ("NMR fitter", "genesis_ssrf_fitter.bob"),
+                  ("Magnet", "genesis_magnet.bob"), ("Archive", "../archive_2/gui/overview.bob"))
+
+
 def header():
     w = [rect(0, 0, W, 44, NAVY_DARK, name="Header"),
          label("UNH Genesis - Panopticon", 14, 2, 340, 26, 18, True, WHITE, name="Title"),
@@ -669,10 +675,10 @@ def header():
             x += 22
         w.append(label(cap, x, 2, wv, 16, 9, False, WHITE))
         w.append(update(pv, x, 19, wv, 22, 10, True))
-    for i, (text, bob) in enumerate((("Cryo", "genesis_cryo.bob"), ("Microwave", "genesis_microwave.bob"),
-                                     ("ssRF", "genesis_ssrf.bob"), ("NMR fitter", "genesis_ssrf_fitter.bob"),
-                                     ("Magnet", "genesis_magnet.bob"))):
-        w.append(open_button(text, bob, 1340 + i * 111, 8, 104, 28))
+    # Archive: Ben's archive_2 viewer (recording state, save rate, history,
+    # burns), in this Phoebus as a tab (Issue #9, 2026-12-16)
+    for i, (text, bob) in enumerate(HEADER_SCREENS):
+        w.append(open_button(text, bob, 1229 + i * 111, 8, 104, 28))
     return w
 
 

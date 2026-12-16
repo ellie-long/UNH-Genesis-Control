@@ -1088,3 +1088,24 @@ def test_microwave_setpoints_sit_under_their_readings():
                            (widgets["UCA_VSET_CMD"], readings["ca://UNH:GEN:MW:PS:VMEAS"])):
         assert entry.findtext("x") == reading.findtext("x") and entry.findtext("width") == reading.findtext("width")
         assert int(entry.findtext("y")) > int(reading.findtext("y")) + int(reading.findtext("height"))
+
+
+def test_header_opens_every_subsystem_screen_and_the_archive():
+    """The header's screen buttons, left to right, on one row right of the
+    alarm fields; Archive (Issue #9, 2026-12-16) opens archive_2's viewer."""
+    root = ET.parse(BOB).getroot()
+    header = next(w for w in root.iter("widget") if w.findtext("name") == "Header")
+    buttons = sorted((w for w in root.iter("widget") if w.get("type") == "action_button"
+                      and int(w.findtext("y")) + int(w.findtext("height")) <= int(header.findtext("height"))),
+                     key=lambda w: int(w.findtext("x")))
+    got = [(w.findtext("text"), w.findtext("actions/action/file")) for w in buttons]
+    assert got == [("Cryo", "genesis_cryo.bob"), ("Microwave", "genesis_microwave.bob"),
+                   ("ssRF", "genesis_ssrf.bob"), ("NMR fitter", "genesis_ssrf_fitter.bob"),
+                   ("Magnet", "genesis_magnet.bob"), ("Archive", "../archive_2/gui/overview.bob")]
+    for _, f in got:
+        assert (BOB.parent / f).resolve().exists(), f
+    first_alarm = max(int(w.findtext("x")) + int(w.findtext("width")) for w in root.iter("widget")
+                      if w.findtext("pv_name") == "ca://UNH:GEN:CRYO:ALARM:Alarm_First")
+    xs = [(int(w.findtext("x")), int(w.findtext("width"))) for w in buttons]
+    assert xs[0][0] > first_alarm and xs[-1][0] + xs[-1][1] <= int(header.findtext("width"))
+    assert all(a + aw < b for (a, aw), (b, _) in zip(xs, xs[1:]))

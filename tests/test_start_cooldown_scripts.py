@@ -548,3 +548,26 @@ def test_start_ends_by_saying_whether_sig_worked(tmp_path, want, manager, start_
     # and the whole script prints it after "Running now", before its final exit
     assert text.index("whether the SIG scope") > text.index('step "Running now"')
     assert text.index("whether the SIG scope") < text.index("if ((archive_failed)); then\n    echo\n    echo \"[FAIL] archive_2")
+
+
+def test_archive_viewer_opens_beside_the_panopticon():
+    """Issue #9 (Ben, 2026-12-16): archive_2's viewer (recording state, save
+    rate, history, burns) opens with the Panopticon, as a tab in the same
+    Phoebus; the recorders themselves still start headless."""
+    start = (ROOT / "start_cooldown" / "start.sh").read_text(encoding="utf-8")
+    launch = next(l for l in start.splitlines() if "screen -dmS genesis-phoebus" in l)
+    resources = re.findall(r"-resource '([^']+)'", launch)
+    assert resources == ["file://$ROOT/gui/genesis_panopticon.bob", "file://$ROOT/archive_2/gui/overview.bob"]
+    assert (ROOT / "archive_2/gui/overview.bob").exists()
+    assert '"$PY" "$ROOT/archive_2/run.py" all start --no-gui' in start
+    # the Panopticon's Phoebus reaches every archive_2 recorder, with its array size
+    import yaml
+    ini = (ROOT / "configs/phoebus/panopticon_live.ini").read_text(encoding="utf-8")
+    settings = dict(l.split("=", 1) for l in ini.splitlines() if "=" in l and not l.startswith("#"))
+    addrs = settings["org.phoebus.pv.ca/addr_list"].split()
+    for sub in ("cryo", "microwave", "magnet", "ssrf"):
+        port = yaml.safe_load((ROOT / "archive_2" / sub / "settings.yaml").read_text(encoding="utf-8"))["server_port"]
+        assert f"127.0.0.1:{port}" in addrs, sub
+    archive = (ROOT / "archive_2/gui/phoebus.properties").read_text(encoding="utf-8")
+    need = int(re.search(r"org.phoebus.pv.ca/max_array_bytes=(\d+)", archive).group(1))
+    assert int(settings["org.phoebus.pv.ca/max_array_bytes"]) >= need

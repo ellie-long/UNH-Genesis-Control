@@ -126,7 +126,8 @@ in `~/UNH-Genesis-Control-local_data`, next to the repository:
 ```bash
 python archive_2/run.py all start --no-gui && python archive_2/run.py all status
 ```
-Its viewer, when wanted: `archive_2/gui/open_archive.sh`.
+Its viewer opens as a tab beside the Panopticon (step 7 below; the Panopticon's
+**Archive** button reopens it), or on its own: `archive_2/gui/open_archive.sh`.
 
 **6. PyNMR**, if it isn't already running. In a **new** WSL terminal, so no
 other environment is active under it:
@@ -142,7 +143,8 @@ PyNMR restart, and its streamer reconnects to the fitter by itself.
 survives closing the terminal:
 ```bash
 screen -dmS genesis-phoebus bash -c "cd ~/UNH-Genesis-Control && java -jar ~/phoebus/product-5.0.5/product-5.0.5.jar \
-  -settings configs/phoebus/panopticon_live.ini -resource file://$HOME/UNH-Genesis-Control/gui/genesis_panopticon.bob"
+  -settings configs/phoebus/panopticon_live.ini -resource file://$HOME/UNH-Genesis-Control/gui/genesis_panopticon.bob \
+  -resource file://$HOME/UNH-Genesis-Control/archive_2/gui/overview.bob"
 ```
 
 **8. Microwaves.** Last, and **you** answer its prompt. Plug the Vaunix USB
