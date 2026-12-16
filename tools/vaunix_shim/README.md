@@ -2,7 +2,7 @@
 
 ## Current Genesis RF-control contract
 
-See [deliberate RF operation](../../docs/MICROWAVE_RF_OPERATION.md) for the
+See [deliberate RF operation](../../docs/microwave/MICROWAVE_RF_OPERATION.md) for the
 current command/readback model and physical acceptance requirements. The
 Genesis physical IOC acquires `CONTROL ACQUIRE`, renews `CONTROL HEARTBEAT`,
 and monitors `CONTROL?`. Mutating commands require the exclusive connection
