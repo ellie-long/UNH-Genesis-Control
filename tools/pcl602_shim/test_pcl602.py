@@ -10,12 +10,36 @@ import threading
 import time
 import types
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from pcl602_shim import Robot, Simulator, Server, Refused
 from controller import Axis, PCL602Controller
+
+from transport import SerialTransport
+
+
+class TestSerialRecovery(unittest.TestCase):
+    def test_usb_io_error_requests_restart(self):
+        serial = Mock()
+        with patch.dict(sys.modules, {'serial': serial}):
+            transport = SerialTransport('/dev/ttyUSB0')
+        server = Server.__new__(Server)
+        server.serial_transport = transport
+        server.service_actions()
+
+        transport._serial.read_until.return_value = b''
+        with self.assertRaises(TimeoutError):
+            transport.command('VZ', expect_reply=True)
+        server.service_actions()
+
+        transport._serial.reset_input_buffer.side_effect = OSError(5, 'Input/output error')
+        with self.assertRaises(OSError):
+            transport.command('.')
+        with self.assertRaisesRegex(RuntimeError, 'serial connection failed'):
+            server.service_actions()
+
 
 # Lightweight EPICS records let the actual IOC driver run without libca/softioc.
 class Record:
