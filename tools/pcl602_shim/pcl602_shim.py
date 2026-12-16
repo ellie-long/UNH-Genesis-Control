@@ -450,8 +450,9 @@ class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, address, robot):
+    def __init__(self, address, robot, serial_transport=None):
         self.robot = robot
+        self.serial_transport = serial_transport
         self.stopping = threading.Event()
         self.guard = None
         super().__init__(address, Handler)
@@ -460,6 +461,10 @@ class Server(socketserver.ThreadingTCPServer):
 
     def _watch(self):
         while not self.stopping.wait(0.05): self.robot.expire()
+
+    def service_actions(self):
+        if self.serial_transport is not None and self.serial_transport.failed.is_set():
+            raise RuntimeError('Robot serial connection failed; restarting the shim will reopen it')
 
     def server_close(self):
         self.stopping.set()
@@ -482,18 +487,21 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     config = json.loads(Path(args.config).read_text())
-    controller = Simulator() if args.simulate else PCL602Controller(
-        SerialTransport(config['serial_port'], timeout=float(config.get('serial_timeout', .35)),
-                        xonxoff=bool(config.get('xonxoff', False)),
-                        command_delay=float(config.get('command_delay', .05))),
-        int(config.get('address', 0)))
+    transport = None
+    if args.simulate:
+        controller = Simulator()
+    else:
+        transport = SerialTransport(config['serial_port'], timeout=float(config.get('serial_timeout', .35)),
+                                    xonxoff=bool(config.get('xonxoff', False)),
+                                    command_delay=float(config.get('command_delay', .05)))
+        controller = PCL602Controller(transport, int(config.get('address', 0)))
     joystick = None
     try:
         config_path = Path(args.config).resolve()
         limits_path = config_path.with_name(config_path.stem + ('.sim-limits.json' if args.simulate else '.limits.json'))
         robot = Robot(controller, config, limits_path=limits_path)
         with Server((args.host or config.get('host', '127.0.0.1'),
-                     args.port if args.port is not None else config.get('port', 1702)), robot) as server:
+                     args.port if args.port is not None else config.get('port', 1702)), robot, transport) as server:
             if config.get('joystick_enabled', True) and not args.simulate:
                 joy_cfg = JoystickConfig(**config.get('joystick', {}))
                 if joy_cfg.deadman_button < 0 or joy_cfg.poll_hz < 10:
@@ -508,8 +516,11 @@ def main():
             server.serve_forever(poll_interval=.1)
     finally:
         if joystick: joystick.close()
-        try: controller.emergency_stop()
-        finally: controller.close()
+        try:
+            if transport is None or not transport.failed.is_set():
+                controller.emergency_stop()
+        finally:
+            controller.close()
 
 
 if __name__ == '__main__': main()
