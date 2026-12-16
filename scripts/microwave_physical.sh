@@ -186,7 +186,7 @@ verify_vaunix_deployment() {
     ')" || die "Vaunix Pi service/version verification failed"
 
     [[ "$expected" == "$deployed" ]] \
-        || die "Vaunix Pi shim differs from Genesis repository"
+        || die "Vaunix Pi shim differs from Genesis repository; the commands to update the Pi: start_cooldown/shims.sh check"
 
     echo "[PASS] Vaunix deployed and running version verified: ${expected:0:12}"
 }

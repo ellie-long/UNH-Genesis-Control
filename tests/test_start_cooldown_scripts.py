@@ -571,3 +571,111 @@ def test_archive_viewer_opens_beside_the_panopticon():
     archive = (ROOT / "archive_2/gui/phoebus.properties").read_text(encoding="utf-8")
     need = int(re.search(r"org.phoebus.pv.ca/max_array_bytes=(\d+)", archive).group(1))
     assert int(settings["org.phoebus.pv.ca/max_array_bytes"]) >= need
+
+
+# --- the microwave Pi's shims (Elena Long, 2026-12-16, after Ben's PR #8) -------
+# shims.sh only looks at the Pi (one read-only ssh) and prints the commands to
+# update it; a stand-in ssh answers here, never a real Pi.
+
+SHIMS = ROOT / "start_cooldown" / "shims.sh"
+
+
+def _sha(path):
+    import hashlib
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _robot_code():
+    return [p for p in sorted((ROOT / "tools/pcl602_shim").glob("*.py"))
+            if not p.name.startswith(("test_", "check_"))]
+
+
+def _pi_answer(stale=()):
+    """What the Pi would print, with the files in ``stale`` changed."""
+    lines = ["vaunix vaunix_shim.py " + ("0" * 64 if "vaunix_shim.py" in stale
+                                       else _sha(ROOT / "tools/vaunix_shim/vaunix_shim.py")),
+             "vaunix UNIT " + _sha(ROOT / "tools/vaunix_shim/vaunix-shim.service"),
+             "robot DIR /opt/pcl602_shim"]
+    lines += [f"robot {p.name} " + ("0" * 64 if p.name in stale else _sha(p)) for p in _robot_code()]
+    return "\n".join(lines) + "\n"
+
+
+def _shims(tmp_path, answer, args=("check",), ssh_rc=0):
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (tmp_path / "answer").write_text(answer)
+    (fake / "ssh").write_text(f"#!/bin/bash\ncat > {tmp_path}/remote_script\n"
+                              f"cat {tmp_path}/answer\nexit {ssh_rc}\n")
+    (fake / "ssh").chmod(0o755)
+    env = {"HOME": str(tmp_path), "PATH": f"{fake}:/usr/bin:/bin", "LANG": "C", "GENESIS_ROOT": str(ROOT)}
+    return subprocess.run(["bash", str(SHIMS), *args], env=env, capture_output=True, text=True, timeout=30)
+
+
+def test_shims_match():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        out = _shims(Path(d), _pi_answer())
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert "[OK]   Vaunix shim" in out.stdout and "[OK]   robot shim" in out.stdout
+        # the visit to the Pi only reads: hashes and systemctl show, nothing else
+        remote = (Path(d) / "remote_script").read_text()
+        assert "sha256sum" in remote and "systemctl" in remote
+        for word in ("restart", "install ", "scp", "rm ", "cp ", "mv ", "sudo", "tee", "> "):
+            assert word not in remote.replace("2>/dev/null", ""), word
+
+
+def test_stale_robot_shim_says_how_to_update_the_pi(tmp_path):
+    out = _shims(tmp_path, _pi_answer(stale=("transport.py",)))
+    assert out.returncode == 1
+    assert "[OK]   Vaunix shim" in out.stdout
+    assert "[OUT OF DATE] robot shim on the Pi (/opt/pcl602_shim) differs from this copy: transport.py" in out.stdout
+    assert "sudo install -m 644 /tmp/pcl602_update/*.py /opt/pcl602_shim/" in out.stdout
+    assert "sudo systemctl restart pcl602-shim" in out.stdout
+    assert "config.json" not in out.stdout.split("scp", 1)[1].split("\n", 1)[0]   # the Pi keeps its own
+    assert f"{ROOT}/tools/pcl602_shim/transport.py" in out.stdout
+
+
+def test_stale_vaunix_shim_says_how_to_update_the_pi(tmp_path):
+    out = _shims(tmp_path, _pi_answer(stale=("vaunix_shim.py",)))
+    assert out.returncode == 1
+    assert "[OUT OF DATE] Vaunix shim on the Pi differs from this copy: vaunix_shim.py" in out.stdout
+    assert "systemctl --user restart vaunix-shim.service" in out.stdout
+    assert "[OK]   robot shim" in out.stdout
+
+
+def test_unreachable_pi_checks_nothing(tmp_path):
+    out = _shims(tmp_path, "", ssh_rc=255)
+    assert out.returncode == 2 and "[SKIP] cannot reach the microwave Pi" in out.stdout
+
+
+def test_shim_commands_only_print(tmp_path):
+    out = _shims(tmp_path, "", args=("commands",))
+    assert out.returncode == 0 and not (tmp_path / "remote_script").exists()
+    assert "scp" in out.stdout and "pcl602-shim" in out.stdout and "vaunix-shim.service" in out.stdout
+
+
+def test_microwave_start_and_vaunix_refusal_point_at_shims_sh():
+    start = (ROOT / "start_cooldown/start.sh").read_text()
+    step9 = start.split('step "9. Microwaves"', 1)[1]
+    assert step9.index("bash ./start_cooldown/shims.sh check") < step9.index("./scripts/microwave_physical.sh start")
+    mw = (ROOT / "scripts/microwave_physical.sh").read_text()
+    assert 'Vaunix Pi shim differs from Genesis repository; the commands to update the Pi: start_cooldown/shims.sh check' in mw
+
+
+@pytest.mark.parametrize("changed, noted", [("tools/pcl602_shim/transport.py", True),
+                                            ("tools/vaunix_shim/vaunix_shim.py", True),
+                                            ("tools/pcl602_shim/test_pcl602.py", False),
+                                            ("gui/some_screen.bob", False)])
+def test_update_says_when_the_pi_shims_changed(lab_clone, changed, noted):
+    work, clone = lab_clone
+    f = work / changed
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("new code\n")
+    _git(work, "add", "-A")
+    _git(work, "commit", "-qm", "shim change")
+    _git(work, "push", "-q", "origin", "elong")
+    out = _update(clone)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert ("[NOTE] this update changed the microwave Pi's shim code" in out.stdout) == noted
+    if noted:
+        assert changed in out.stdout and "start_cooldown/shims.sh check" in out.stdout

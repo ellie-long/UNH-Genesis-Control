@@ -201,6 +201,9 @@ if ((want_microwaves)); then
         screen -ls | grep -oE "mw_[a-z0-9_-]+" | sort -u | sed 's/^/         /'
         echo "       Clear them first: $ROOT/start_cooldown/microwave_clear.sh"
     else
+        # Elena Long (2026-12-16): are the Pi's shims this copy's code?  Read-only;
+        # prints the commands to update the Pi if not (a person runs them)
+        bash ./start_cooldown/shims.sh check 2>&1 | sed 's/^/  /'
         echo "The microwave start checks the Vaunix shim (plug the Vaunix USB in first), sets the UCA"
         echo "to 5.0 V / 0.05 A / OVP 7.0 V / OCP 0.2 A, then asks you to type READY."
         read -r -p "Press Enter to start the microwaves now, or type skip: " ans

@@ -22,6 +22,7 @@ The folder was `scripts/live_laptop` until 2026-11-18.
 | `stop.sh` | Stops Genesis and copies the data. **It never stops PyNMR** |
 | `update.sh` | Brings this copy up to the newest `elong` on GitHub, or says loudly that it didn't |
 | `setup.sh` | One-time setup of a new computer; safe to re-run |
+| `shims.sh` | Checks that the microwave Pi runs this copy's Vaunix and robot shims; prints the commands to update the Pi (never runs them) |
 | `common.sh` | The folder layout and settings the other scripts share (read, not run) |
 | `genesis_live_start.bat`, `genesis_live_stop.bat` | Windows double-click versions of `start.sh` and `stop.sh` |
 
@@ -234,6 +235,14 @@ run `start_cooldown/microwave_clear.sh`. It:
 Nothing else is touched: the cryo, magnet, fitter, Phoebus and PyNMR stay up.
 
 ### Updating
+
+The microwave Pi's two shims (Vaunix, robot) do not update with this copy.
+When an update brings new shim code, `update.sh` says so with a `[NOTE]`;
+`start_cooldown/shims.sh check` then shows what the Pi runs and prints the
+commands to bring it up to date, for a person to run (not while the liquid
+helium is in unless Ells says so). `start.sh` runs the same check before the
+microwaves; the microwave start refuses an out-of-date Vaunix shim, while an
+out-of-date robot shim only gets a warning.
 
 `update.sh` refuses while Genesis, live or simulated, is running; PyNMR may
 stay up. It first saves `start.sh`'s two settings edits to

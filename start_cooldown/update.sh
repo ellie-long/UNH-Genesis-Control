@@ -56,6 +56,7 @@ if [[ -n "$other" ]]; then
 fi
 
 old_req="$(git rev-parse -q HEAD:requirements.txt)"
+old_head="$(git rev-parse HEAD)"
 # fetch this branch by name, whatever fetch settings the clone was made with
 if ! git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
     echo "[FAIL] NOT UPDATED: cannot fetch $BRANCH from origin ($(git remote get-url origin 2>/dev/null))"
@@ -77,6 +78,17 @@ if [[ "$now" != "$BRANCH" || "$(git rev-parse HEAD)" != "$(git rev-parse "origin
     exit 1
 fi
 echo "[OK]   up to date: $BRANCH = origin/$BRANCH, $(git log --oneline -1)"
+
+# Elena Long (2026-12-16): the microwave Pi's shims do not update themselves.
+# Say so when this update brought new shim code, and how to put it on the Pi
+# (shims.sh only looks and prints the commands; it never changes the Pi).
+shims_changed="$(git diff --name-only "$old_head" HEAD -- tools/vaunix_shim tools/pcl602_shim 2>/dev/null \
+                 | grep -vE '/(test_[^/]*|README\.md)$')"
+if [[ -n "$shims_changed" ]]; then
+    echo "[NOTE] this update changed the microwave Pi's shim code, which the Pi does not get by itself:"
+    echo "$shims_changed" | sed 's/^/         /'
+    echo "       See what the Pi runs, with the commands to update it:  $ROOT/start_cooldown/shims.sh check"
+fi
 
 if [[ "$(git rev-parse -q HEAD:requirements.txt)" != "$old_req" ]]; then
     if "$PY" -m pip install -q -r requirements.txt; then
