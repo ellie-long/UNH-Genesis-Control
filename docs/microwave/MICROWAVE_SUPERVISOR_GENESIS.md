@@ -119,4 +119,4 @@ Before physical robot operation:
 2. confirm axis direction and physical scale;
 3. do not rely on current software travel limits as a safety boundary.
 
-See `docs/MICROWAVE_PHASE1_CLOSEOUT.md` for the full software/off-lab closeout and remaining physical-commissioning checklist.
+See `docs/microwave/MICROWAVE_PHASE1_CLOSEOUT.md` for the full software/off-lab closeout and remaining physical-commissioning checklist.

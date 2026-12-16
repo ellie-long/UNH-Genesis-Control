@@ -36,7 +36,7 @@ Older imported prototype material referred to 134 to 142 GHz. Genesis does not t
 
 ON requires fresh source/UCA communications, UCA output ON near 5 V, physical source mode, valid carrier/power inside existing limits, PLL lock and exclusive ownership. The 5 V condition is transition-only. Calibration is diagnostic and is not an RF-enable gate. Physical and explicit simulation profiles remain separate.
 
-See [current RF operation and integration requirements](../../docs/MICROWAVE_RF_OPERATION.md) for exact PVs, protocol, manual protections, software tests and outstanding physical acceptance.
+See [current RF operation and integration requirements](../../docs/microwave/MICROWAVE_RF_OPERATION.md) for exact PVs, protocol, manual protections, software tests and outstanding physical acceptance.
 
 ## Magic-frequency actions
 
@@ -78,7 +78,7 @@ The viewer provides Microwave device grouping and Phase-I quick views.
 Before enabling physical RF or robot motion, follow:
 
 ```text
-docs/MICROWAVE_PHASE1_CLOSEOUT.md
+docs/microwave/MICROWAVE_PHASE1_CLOSEOUT.md
 ```
 
 and the approved laboratory procedure.

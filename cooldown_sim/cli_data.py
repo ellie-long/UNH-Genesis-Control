@@ -9,7 +9,7 @@ from . import DATA_ENV, REPO_ROOT, channel_map
 from .data import records
 from .data.timeline import Timeline
 
-DOC = REPO_ROOT / "docs" / "COOLDOWN_SIM_CHANNEL_MAP.md"
+DOC = REPO_ROOT / "docs" / "simulation" / "COOLDOWN_SIM_CHANNEL_MAP.md"
 
 
 def add_parsers(sub) -> None:

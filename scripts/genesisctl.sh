@@ -157,7 +157,7 @@ MASTER ARCHIVER (READ-ONLY RECORDING)
   master-archive-stop   Request clean recorder stop; verify DOWN afterward.
   archive-viewer        Open read-only Streamlit viewer (master and subsystem data).
                         Viewer shutdown does not stop the recorder.
-  Operator guide: docs/operations/MASTER_ARCHIVER_OPERATOR.md
+  Operator guide: docs/archiving/MASTER_ARCHIVER_OPERATOR.md
 
 TESTS
   test-ssrf            Run all test_ssrf*.py unit/regression tests.

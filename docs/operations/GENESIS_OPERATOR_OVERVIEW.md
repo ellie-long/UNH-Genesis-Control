@@ -18,7 +18,7 @@ Activate the installed `genesis-p1` environment, enter the deployed Genesis repo
 | Check ssRF | `ssrf-physical-status` | Read-only ssRF status. |
 | Check Microwave | `mw-status` | Read-only Microwave status. |
 
-For the master recorder's status meanings, data locations, and escalation guidance, see [Master Archiver: Operator Guide](MASTER_ARCHIVER_OPERATOR.md).
+For the master recorder's status meanings, data locations, and escalation guidance, see [Master Archiver: Operator Guide](../archiving/MASTER_ARCHIVER_OPERATOR.md).
 
 ## Operator boundaries
 

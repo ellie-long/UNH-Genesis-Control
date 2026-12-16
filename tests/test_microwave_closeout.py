@@ -250,6 +250,7 @@ class MicrowavePhaseICloseout(unittest.TestCase):
         text = (
             ROOT
             / "docs"
+            / "microwave"
             / "MICROWAVE_PHASE1_CLOSEOUT.md"
         ).read_text()
 

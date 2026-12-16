@@ -216,7 +216,7 @@ which only a person should answer.
   5.000 V on the panel, with the output off, before the microwave start.
 - **UCA port 5025 resets every connection while VXI-11 works.** Seen on
   2026-10-23; it cleared by the next day. See question 98 in
-  `docs/COOLDOWN_SIM_OPEN_QUESTIONS.md`.
+  `docs/simulation/COOLDOWN_SIM_OPEN_QUESTIONS.md`.
 - **The microwave start stops at "Vaunix Pi service/version verification
   failed".** The Vaunix USB isn't plugged in, or SSH to 192.168.1.23 failed.
   Check with `ssh unhpoltarg@192.168.1.23 systemctl --user is-active vaunix-shim.service`.

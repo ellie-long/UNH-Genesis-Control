@@ -58,7 +58,7 @@ live 8777.
 ## What to press
 
 The full walk-through is in
-[`docs/SIMULATION_QUICK_START.md`](../docs/SIMULATION_QUICK_START.md). In
+[`docs/START_THE_SIMULATION.md`](../docs/START_THE_SIMULATION.md). In
 short:
 
 1. **Start Cool-down Sim** on Sim Control.

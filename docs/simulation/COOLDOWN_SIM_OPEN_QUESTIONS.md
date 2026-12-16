@@ -2,7 +2,7 @@
 
 Everything the sim work is waiting on from the lab. The checklist is the
 index; details follow. Answers go into `cooldown_sim/channel_map.yaml` (then
-regenerate `docs/COOLDOWN_SIM_CHANNEL_MAP.md` with
+regenerate `docs/simulation/COOLDOWN_SIM_CHANNEL_MAP.md` with
 `python -m cooldown_sim channel-map-report --coverage`) or the model files
 named in each item. Numbers are stable: answered items move to *Settled*.
 
@@ -499,7 +499,7 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       polarization (all of `SSRF:FIT`), the magnet's quench / state / permit /
       sweep rate, the UCA output state and set point, the supervisor's RF
       state and Magic +/-, the robot, most ssRF status, and every reading's
-      validity. Full list and checkboxes: `docs/ARCHIVE_2_COVERAGE_GAPS.md`.
+      validity. Full list and checkboxes: `docs/archiving/ARCHIVE_2_COVERAGE_GAPS.md`.
       Which should be added to `archive_2/<subsystem>/pvs.yaml`?
 
 **Sim decisions**
@@ -729,13 +729,13 @@ named in each item. Numbers are stable: answered items move to *Settled*.
 * Persistent mode, this cool-down (Ells, 2026-10-22; may be revisited):
   when the magnet goes persistent, the supply stays energized at the magnet's
   current and is not ramped down. To be a setting, not code
-  (`docs/COOLDOWN_SIM_MAGNET_PREP.md`).
+  (`docs/magnet/COOLDOWN_SIM_MAGNET_PREP.md`).
 
 * Magnet needs the cryogenics running (Ells, 2026-10-22): the magnet
   subsystem must not command the supply unless the cryogenics subsystem is
   running; the magnet LHe level-meter checks are the most important part.
   Missing or stale cryo data blocks the magnet. HOLD is always allowed.
-  Details: question 91; plan: `docs/COOLDOWN_SIM_MAGNET_PREP.md`.
+  Details: question 91; plan: `docs/magnet/COOLDOWN_SIM_MAGNET_PREP.md`.
 
 * Flowmeters (question 49 d; Ells with a lab expert, 2026-10-22):
   separator = Hastings **HFM-D-300B, 40 slm**; left Roots = Hastings
@@ -852,11 +852,11 @@ named in each item. Numbers are stable: answered items move to *Settled*.
   live outside git under `$GENESIS_DATA_ROOT` or `UNH-Genesis-Control/local_data/`
   (a flat clone uses the sibling `<checkout>-local_data/`), created
   automatically on first start (`archive/data_paths.py`,
-  `docs/operations/MASTER_ARCHIVER_OPERATOR.md`). No in-repo data folder.
+  `docs/archiving/MASTER_ARCHIVER_OPERATOR.md`). No in-repo data folder.
 
 * Push (question 23, part): Ells (2026-10-16), push `dev-visualizer` (it
   carries all of dev-sim) so others can run the Panopticon; quick start in
-  `docs/PANOPTICON_QUICK_START.md` (dev-visualizer). The planned squash of the
+  `docs/panopticon/PANOPTICON_QUICK_START.md` (dev-visualizer). The planned squash of the
   LZY-22+ commit with the question-10 note was done first (one commit,
   identical files).
 

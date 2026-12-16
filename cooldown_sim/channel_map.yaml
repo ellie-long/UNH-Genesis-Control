@@ -2,7 +2,7 @@
 #
 # BEST-EFFORT MAPPING FOR REVIEW.  Each entry carries a confidence level and a
 # rationale.  Run `python -m cooldown_sim channel-map-report` to regenerate the
-# human-readable cross-check table (docs/COOLDOWN_SIM_CHANNEL_MAP.md), and see
+# human-readable cross-check table (docs/simulation/COOLDOWN_SIM_CHANNEL_MAP.md), and see
 # <run>/channel_map_check.html after a real-data run for source-vs-Genesis
 # overlays of every mapped channel.
 #
@@ -309,7 +309,7 @@ history:
 # Every piece of equipment the Genesis control software talks to -- read-only
 # monitors as well as the things it drives -- by its Genesis name (the
 # ioc_manager key, or a bracketed description for hardware with no IOC of its
-# own).  Rendered as the first table of docs/COOLDOWN_SIM_CHANNEL_MAP.md.  A
+# own).  Rendered as the first table of docs/simulation/COOLDOWN_SIM_CHANNEL_MAP.md.  A
 # unit test checks that every IOC in the canonical ioc_manager files appears
 # here or under software_iocs.
 #   genesis:   Genesis IOC name          prefix:  EPICS PV prefix
@@ -574,7 +574,7 @@ equipment:
     map: "-"
     sim: the Keysight simulator, the Manometer-Lo stream and the Pi flowmeter server all run on loopback
     confidence: high
-    note: "docs/SSRF_PHYSICAL_COMMISSIONING.md; Utsav's manometer_low and flowmeter_pi drivers. CHECK: how the KJL-SPARC reading reached LabVIEW before Genesis"
+    note: "docs/ssrf/SSRF_PHYSICAL_COMMISSIONING.md; Utsav's manometer_low and flowmeter_pi drivers. CHECK: how the KJL-SPARC reading reached LabVIEW before Genesis"
   - genesis: ssrf_nmr_switch
     equipment: Mini-Circuits RC-2SPDT-A18 dual SPDT switch
     role: Routes the NMR signal path

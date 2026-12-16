@@ -2,8 +2,8 @@
 
 A running record of the `cooldown_sim` build: what is done, what was found,
 what is assumed, and what is next. The newest entries are at the top of each
-section. The how-to guide is in `docs/COOLDOWN_SIM.md`. Questions waiting for
-lab answers are in `docs/COOLDOWN_SIM_OPEN_QUESTIONS.md`.
+section. The how-to guide is in `docs/simulation/COOLDOWN_SIM.md`. Questions waiting for
+lab answers are in `docs/simulation/COOLDOWN_SIM_OPEN_QUESTIONS.md`.
 
 * **Where the work lives:** since 2026-11-06 the sim is merged into `elong`
   and work continues there (`GitHub/UNH-Genesis-Control`). Branch `dev-sim`
@@ -37,7 +37,7 @@ lab answers are in `docs/COOLDOWN_SIM_OPEN_QUESTIONS.md`.
 
 **The planned build is complete.** What is left is Ells's call:
 
-1. Answer the open questions in `docs/COOLDOWN_SIM_OPEN_QUESTIONS.md`: the
+1. Answer the open questions in `docs/simulation/COOLDOWN_SIM_OPEN_QUESTIONS.md`: the
    vacuum interlock's gauge, the UCA
    power curve (the model's microwave drive), the field during a quench, and
    whether Q lags Q_B(P) on a spin-up from zero.
@@ -168,7 +168,7 @@ progress.  Built on dev-sim (Genesis-file changes on elong, merged in).
   in simulated time (`time_pv`, elong eb52832).
 * `python -m cooldown_sim history --cooldown X --start ...`: the
   record-driven rehearsal with screens open.
-* `docs/SIMULATION_QUICK_START.md`, `tools/sim_setup.sh` (macOS, Linux,
+* `docs/START_THE_SIMULATION.md`, `tools/sim_setup.sh` (macOS, Linux,
   WSL; Python 3.13 through uv, Java and Phoebus downloaded if missing).
 * elong, the same day: magnet trend 2 h at 4 s and 30-min plots; ramp
   tolerance 0.5 mA, 0.1 mA steps (Q4) chosen from the target, finer
@@ -286,7 +286,7 @@ progress.  Built on dev-sim (Genesis-file changes on elong, merged in).
   Nothing implemented yet (Ells). Question 88.
 
 ### 2026-10-21: ready for the magnet controls (due 2026-10-22)
-* `docs/COOLDOWN_SIM_MAGNET_PREP.md`: what we know of the magnet supply
+* `docs/magnet/COOLDOWN_SIM_MAGNET_PREP.md`: what we know of the magnet supply
   (`Magnet_IPS`, TCP 5001; presumably an Oxford IPS120-10), what the records
   show (0.10274 T/A in every cool-down 2022-2026, 5.0-5.5 T, driven never
   persistent, ramps 1-2 A/min peaking near 3), every place the IOC plugs into
@@ -727,7 +727,7 @@ progress.  Built on dev-sim (Genesis-file changes on elong, merged in).
 
 ### 2026-10-15: The lab's Raspberry Pis
 * Ells: the KJL-SPARC (Manometer-Lo) is on the USB of the Pi labelled
-  192.168.1.24. Per `docs/SSRF_PHYSICAL_COMMISSIONING.md` that is the
+  192.168.1.24. Per `docs/ssrf/SSRF_PHYSICAL_COMMISSIONING.md` that is the
   `keysight` Pi, which runs the Genesis Keysight WaveGen IOC. So one Pi
   serves both, and a future Manometer-Lo IOC would naturally live there.
 * The second Pi (no IP label) handles the microwaves: the robot, possibly
@@ -824,14 +824,14 @@ progress.  Built on dev-sim (Genesis-file changes on elong, merged in).
   unchanged. The decision is now recorded where a later change would start:
   * the coldboard `basis` in `fit_params.py` / `model_params.yaml`;
   * the `target.py` docstring;
-  * the model table in `docs/COOLDOWN_SIM.md`.
+  * the model table in `docs/simulation/COOLDOWN_SIM.md`.
 * To add it later: drive `coldboard_heat_W` from the supply's V x I
   read-backs.
 * Question 7 moved to *Settled*. The 120 W heater-style interlock rule is still
   a question for the live system, tied to question 6.
 
 ### 2026-10-15: Equipment inventory in the channel map
-* `docs/COOLDOWN_SIM_CHANNEL_MAP.md` now opens with **Equipment Genesis talks
+* `docs/simulation/COOLDOWN_SIM_CHANNEL_MAP.md` now opens with **Equipment Genesis talks
   to**: every instrument Genesis reads or drives, by its Genesis name, with:
   * make and model, role and link (address/port);
   * PV prefix, and what Genesis may do to it;

@@ -153,4 +153,4 @@ Settled: 82 (IPS120-10), 83 (persistent sometimes), 84 (limits, from the AMI
 specification), 85 (show and command; the four conditions block or stop a
 ramp), 86 (the field equation). Open: 87 (what "stop" does, and the
 thresholds), and 8 (quench behaviour). All in
-`docs/COOLDOWN_SIM_OPEN_QUESTIONS.md`.
+`docs/simulation/COOLDOWN_SIM_OPEN_QUESTIONS.md`.

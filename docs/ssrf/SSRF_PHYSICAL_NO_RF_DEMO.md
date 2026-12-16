@@ -144,7 +144,7 @@ the final physical ssRF workflow superseded them.
 
 ## Operator entry point
 
-The concise operator procedure is maintained in `docs/SSRF_OPERATOR_QUICK_START.md`. Use that document for the final start → GUI workflow → viewer → safe-stop sequence.
+The concise operator procedure is maintained in `docs/ssrf/SSRF_OPERATOR_QUICK_START.md`. Use that document for the final start → GUI workflow → viewer → safe-stop sequence.
 
 ## 2026-09-28 Phase-I acceptance
 

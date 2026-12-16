@@ -262,7 +262,7 @@ async def _wait_ports(ports: list[int], timeout: float) -> list[int]:
 #: start-up state of emulated supplies (out-of-band, as if set before the window)
 SUPPLY_INITIAL = {
     # the operator brings the UCA to 5 V before any microwave work
-    # (docs/MICROWAVE_RF_OPERATION.md); the replay starts from there
+    # (docs/microwave/MICROWAVE_RF_OPERATION.md); the replay starts from there
     "mw_spd1305x": {"voltage": 5.0, "current": 0.1, "output": True, "load_ohms": 1.0e4},
 }
 

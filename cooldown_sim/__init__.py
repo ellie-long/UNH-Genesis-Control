@@ -10,7 +10,7 @@ Nothing in the live Genesis tree imports this package, and this package never
 edits a live file: it generates loopback-only copies of the canonical profiles
 into a run directory and launches the unchanged ``master_ioc.py`` against them.
 
-Entry point: ``python -m cooldown_sim --help``.  See docs/COOLDOWN_SIM.md.
+Entry point: ``python -m cooldown_sim --help``.  See docs/simulation/COOLDOWN_SIM.md.
 """
 
 from pathlib import Path

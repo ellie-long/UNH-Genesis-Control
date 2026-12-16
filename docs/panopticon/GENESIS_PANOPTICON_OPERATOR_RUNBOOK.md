@@ -1500,7 +1500,7 @@ After independent safe-readback and switch-route verification, **in this order**
 
 | File | Purpose |
 |---|---|
-| `docs/PANOPTICON_UBUNTU_HANDOFF.md` | October 26 offline and October 29 live integration record |
+| `docs/panopticon/PANOPTICON_UBUNTU_HANDOFF.md` | October 26 offline and October 29 live integration record |
 | `configs/phoebus/panopticon_live.ini` | CA addresses, includes `192.168.1.24:5064` |
 | `gui/genesis_panopticon.bob` | Generated primary GUI |
 | `tools/make_panopticon.py` | Panopticon generator; engineering work only, **not** a startup step |
@@ -1514,10 +1514,10 @@ After independent safe-readback and switch-route verification, **in this order**
 | `magnet_ioc/PORTING.md` | Magnet implementation and safety reference |
 | `scripts/live_laptop/start.sh` | Historical Ellie startup source. Do not run wholesale; may enable magnet hardware writes |
 | `scripts/live_laptop/stop.sh` | Historical Ellie Magnet software-close source (`quit_session genesis-magnet ...`); **do not run wholesale** or copy broad `pgrep -f` kill logic |
-| `docs/operations/MASTER_ARCHIVER_OPERATOR.md` | Archiver operator guide |
+| `docs/archiving/MASTER_ARCHIVER_OPERATOR.md` | Archiver operator guide |
 | `archive/master_sources.yaml` | PV registry / subsystem sources |
-| `docs/nmr_dual_source_commissioning.md` | Historical protected NMR route/IPC; **not** permission to use LabVIEW source |
-| `docs/ssrf_pynmr_session_2026_10_16.md` | PyNMR/fitter predecessor validation |
+| `docs/nmr/nmr_dual_source_commissioning.md` | Historical protected NMR route/IPC; **not** permission to use LabVIEW source |
+| `docs/ssrf/ssrf_pynmr_session_2026_10_16.md` | PyNMR/fitter predecessor validation |
 
 All relative file paths refer to **`$GENESIS_WT`**, the current approved worktree, not an assumed feature checkout. A different source SHA requires release review. Discover file paths with `git ls-files` if needed; do not silently substitute old runtime logs from another worktree.
 
@@ -1545,7 +1545,7 @@ cd "$GENESIS_WT"
 test "$(id -un)" = 'utsav' || exit 1
 printf 'Branch=%s SHA=%s\n' "$(git branch --show-current)" "$(git rev-parse --short HEAD)"
 git status --short
-git diff -- docs/operations/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md
+git diff -- docs/panopticon/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md
 ```
 
 After copying/reviewing the new Markdown, inspect `git diff --check` and the document-specific diff. A **separate, explicitly authorized Git commit/push** can publish the documentation later; it is not part of normal instrument operations. Do not move the October 29 tag or claim that a docs-only commit constitutes a new RF/Magnet hardware validation.

@@ -252,8 +252,8 @@ def _mapping_tables(text):
 
 
 def test_committed_report_is_current():
-    """docs/COOLDOWN_SIM_CHANNEL_MAP.md must be regenerated when the YAML changes."""
-    doc = (ROOT / "docs" / "COOLDOWN_SIM_CHANNEL_MAP.md").read_text(encoding="utf-8")
+    """docs/simulation/COOLDOWN_SIM_CHANNEL_MAP.md must be regenerated when the YAML changes."""
+    doc = (ROOT / "docs" / "simulation" / "COOLDOWN_SIM_CHANNEL_MAP.md").read_text(encoding="utf-8")
     fresh = channel_map.report_markdown(channel_map.load())
     assert _mapping_tables(doc) == _mapping_tables(fresh), \
         "regenerate: python -m cooldown_sim channel-map-report --coverage"

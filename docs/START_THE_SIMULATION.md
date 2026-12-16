@@ -89,4 +89,4 @@ any part to **Human** on Sim Control to take it over.
 * **A screen looks out of date**: right-click it, then choose **Re-load display**.
 
 Tested on Windows 11 (WSL Ubuntu) and Linux; it should run the same on a Mac.
-The full guide is in [COOLDOWN_SIM.md](COOLDOWN_SIM.md).
+The full guide is in [COOLDOWN_SIM.md](simulation/COOLDOWN_SIM.md).

@@ -163,7 +163,7 @@ This needs the cool-down records in `GENESIS_REPLAY_DATA`.
 The simulation and the live Genesis can't run at the same time on one
 computer; each refuses while the other runs. A running PyNMR doesn't stop
 the simulation, which uses its own ports. The full walk-through is in
-[`docs/SIMULATION_QUICK_START.md`](docs/SIMULATION_QUICK_START.md).
+[`docs/START_THE_SIMULATION.md`](docs/START_THE_SIMULATION.md).
 
 ## If something goes wrong
 

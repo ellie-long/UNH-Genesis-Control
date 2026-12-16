@@ -11,7 +11,7 @@ timestamps, and later supervised by higher-level automation and machine-learning
 systems.
 
 > New here?  Run a simulated cool-down in two commands:
-> [Simulation Quick Start Guide](docs/SIMULATION_QUICK_START.md).
+> [Simulation Quick Start Guide](docs/START_THE_SIMULATION.md).
 >
 > Running a cool-down?  One command starts the whole live system (`start_cooldown/`)
 > or its simulated twin (`start_cooldown_sim/`):
@@ -68,7 +68,7 @@ The design keeps physical device ownership at the device IOC layer while
 coordinated operations are implemented above it through subsystem logic,
 sequencers, supervisors, and EPICS PV contracts.
 
-See `docs/GENESIS_PHASE1_INTEGRATION_ARCHITECTURE.md` for the detailed Phase-I
+See `docs/development/GENESIS_PHASE1_INTEGRATION_ARCHITECTURE.md` for the detailed Phase-I
 architecture.
 
 ## Safety principles
@@ -114,8 +114,8 @@ archiver.
 
 Detailed procedures and RF constraints are documented in:
 
-    docs/MICROWAVE_PHYSICAL_OPERATION.md
-    docs/MICROWAVE_RF_OPERATION.md
+    docs/microwave/MICROWAVE_PHYSICAL_OPERATION.md
+    docs/microwave/MICROWAVE_RF_OPERATION.md
 
 Physical hardware procedure and current commissioning constraints take precedence
 over general software documentation.
@@ -150,8 +150,8 @@ The stack owns or coordinates:
 
 The validated source-control workflow is described in:
 
-    docs/SSRF_FINAL_PHYSICAL_OPERATION.md
-    docs/SSRF_PHYSICAL_COMMISSIONING.md
+    docs/ssrf/SSRF_FINAL_PHYSICAL_OPERATION.md
+    docs/ssrf/SSRF_PHYSICAL_COMMISSIONING.md
 
 The historical physical-no-RF commissioning record is retained in documentation
 only; its dedicated runtime scripts, IOC, and Phoebus profile have been removed.
@@ -160,11 +160,11 @@ only; its dedicated runtime scripts, IOC, and Phoebus profile have been removed.
 
 **Try it on your own computer:** a simulated cool-down with the real Genesis
 software and screens, no hardware needed -- see the
-[Simulation Quick Start Guide](docs/SIMULATION_QUICK_START.md)
+[Simulation Quick Start Guide](docs/START_THE_SIMULATION.md)
 (`bash tools/sim_setup.sh` once, then `bash tools/sim.sh`).  On the lab
 laptop, `start_cooldown_sim/start.sh` and `stop.sh` run the same simulation in
 the background, as `start_cooldown/` runs the live system.  The full guide
-is [docs/COOLDOWN_SIM.md](docs/COOLDOWN_SIM.md).
+is [docs/simulation/COOLDOWN_SIM.md](docs/simulation/COOLDOWN_SIM.md).
 
 Physical and simulation configurations are intentionally separate.
 
@@ -354,12 +354,12 @@ above.
 
 Important references include:
 
-    docs/GENESIS_PHASE1_INTEGRATION_ARCHITECTURE.md
-    docs/MICROWAVE_PHYSICAL_OPERATION.md
-    docs/MICROWAVE_RF_OPERATION.md
-    docs/SSRF_FINAL_PHYSICAL_OPERATION.md
-    docs/SSRF_PHYSICAL_COMMISSIONING.md
-    docs/GENESIS_COMMANDS.md
+    docs/development/GENESIS_PHASE1_INTEGRATION_ARCHITECTURE.md
+    docs/microwave/MICROWAVE_PHYSICAL_OPERATION.md
+    docs/microwave/MICROWAVE_RF_OPERATION.md
+    docs/ssrf/SSRF_FINAL_PHYSICAL_OPERATION.md
+    docs/ssrf/SSRF_PHYSICAL_COMMISSIONING.md
+    docs/operations/GENESIS_COMMANDS.md
 
 Some older documents preserve commissioning history and may describe superseded
 entry points. The canonical physical commands are identified in this README and

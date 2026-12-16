@@ -14,7 +14,7 @@ stack and uses private loopback ports only.
 
 ## 1. Set up once
 
-Follow the setup table in [COOLDOWN_SIM.md](COOLDOWN_SIM.md) (section 1):
+Follow the setup table in [COOLDOWN_SIM.md](../simulation/COOLDOWN_SIM.md) (section 1):
 
 * **Python:** `conda env create -f environment.yml`, `conda activate
   genesis-p1`, `pip install -r requirements-dev.txt` (Windows, or Linux/WSL).

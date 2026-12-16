@@ -4,7 +4,7 @@
 - **Platform:** Each person's **own Ubuntu or Ubuntu/WSL user account**. Use that account for every Git, Conda, test and source-edit command.
 - **Canonical source:** https://github.com/utsav-sth/UNH-Genesis-Control
 - **Canonical branch:** `main` (use the current approved release, not an arbitrary unvalidated feature branch).
-- **Live hardware operations:** Follow [`GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md`](GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md) **only after explicit lab authorization and account-specific commissioning**.
+- **Live hardware operations:** Follow [`GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md`](../panopticon/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md) **only after explicit lab authorization and account-specific commissioning**.
 
 **Last reviewed:** November 4, 2026. **Source baseline checked:** GitHub `main` at `be31172`. This guide does not grant hardware-control authorization.
 
@@ -388,7 +388,7 @@ python -m pytest -q
 - Obtain permission from the responsible experiment/DAQ operator and confirm **this specific Ubuntu user and working copy** are authorized to own hardware.
 - Confirm only **one active owner per physical device** across all Ubuntu accounts, worktrees and Raspberry Pis. Same hardware addresses, EPICS ports, locks and power supplies are shared, even when source trees are different.
 - Verify that the approved Genesis/PyNMR environments, Phoebus, X11/GUI forwarding if remote, EPICS CA/PVA network, drivers, USB/serial access, instruments and required SSH access are installed and tested **for your account**. PyNMR is separate from this Genesis fork and requires its own approved setup.
-- Use the full current operator startup/status/shutdown and physical safety checklists in [`docs/operations/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md`](GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md). Its source-specific absolute paths and historical assumptions require account-specific adaptation.
+- Use the full current operator startup/status/shutdown and physical safety checklists in [`docs/panopticon/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md`](../panopticon/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md). Its source-specific absolute paths and historical assumptions require account-specific adaptation.
 - **Do not** run `./scripts/genesisctl.sh mw-start`, `cryo-start`, `ssrf-start`, or an instrument IOC in a shared lab just to see whether it works. Physical operation is not a Git onboarding step.
 
 Once the above **lab-only** requirements are satisfied, the routine command entry point (run from `$GENESIS_WT` with `genesis-p1` active) is:
@@ -650,9 +650,9 @@ Proceed with `git push origin YOUR_FEATURE_BRANCH` **only if** the destination i
 
 ## Where to read next
 
-- **Live operator procedures, clearly classified 🟩 OPERATOR / 🟦 EXPERT / 🟧 SPECIALIST:** [`docs/operations/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md`](GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md)
+- **Live operator procedures, clearly classified 🟩 OPERATOR / 🟦 EXPERT / 🟧 SPECIALIST:** [`docs/panopticon/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md`](../panopticon/GENESIS_PANOPTICON_OPERATOR_RUNBOOK.md)
 - **Project architecture and hardware safety:** [`README.md`](../../README.md)
-- **Subsystem documentation:** `docs/MICROWAVE_PHYSICAL_OPERATION.md`, `docs/SSRF_FINAL_PHYSICAL_OPERATION.md` and the current Cryo/Magnet documents.
+- **Subsystem documentation:** `docs/microwave/MICROWAVE_PHYSICAL_OPERATION.md`, `docs/ssrf/SSRF_FINAL_PHYSICAL_OPERATION.md` and the current Cryo/Magnet documents.
 - **GitHub beginner guide:** https://docs.github.com/en/get-started/learning-to-code/getting-started-with-git
 - **Forking:** https://docs.github.com/en/pull-requests/how-tos/work-with-forks/fork-a-repo
 - **Synchronizing a fork:** https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork

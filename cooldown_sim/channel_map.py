@@ -158,7 +158,7 @@ def validate(cmap: ChannelMap) -> list[str]:
 
 # ------------------------------------------------------------- review report
 def report_markdown(cmap: ChannelMap, coverage: dict[str, dict[str, float]] | None = None) -> str:
-    """The cross-check document (docs/COOLDOWN_SIM_CHANNEL_MAP.md).
+    """The cross-check document (docs/simulation/COOLDOWN_SIM_CHANNEL_MAP.md).
 
     ``coverage``: optional {cooldown: {column: fraction finite}} from real data.
     """

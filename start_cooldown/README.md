@@ -161,7 +161,7 @@ button reopens it; `archive_2/gui/open_archive.sh` opens it on its own.
 `python archive_2/run.py all status` says whether its four recorders are up.
 
 It records 107 of the master archiver's 460 PVs: what it does not
-(polarization among them) is listed in `docs/ARCHIVE_2_COVERAGE_GAPS.md`
+(polarization among them) is listed in `docs/archiving/ARCHIVE_2_COVERAGE_GAPS.md`
 (question 113).
 
 ### Stopping, and restarting Genesis under a running PyNMR
