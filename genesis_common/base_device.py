@@ -176,10 +176,14 @@ class GenesisBaseDevice(BaseDevice):
 
         self._reconnect_fails += 1
 
-        wait = min(
-            RECONNECT_MIN_S * (2 ** (self._reconnect_fails - 1)),
-            RECONNECT_MAX_S,
-        )
+        # Elena Long (2026-12-20): the doubling is capped before it is turned
+        # into seconds.  2 ** (fails - 1) as a float overflows after 1025
+        # failures (about 17 h of a device being away at 60 s a try); the
+        # OverflowError then came before every later attempt, so the IOC never
+        # reconnected, even once the device was back (the right-pump flowmeter,
+        # 2026-12-19/20).
+        doublings = min(self._reconnect_fails - 1, 30)
+        wait = min(RECONNECT_MIN_S * (2 ** doublings), RECONNECT_MAX_S)
 
         self._reconnect_due = time.monotonic() + wait
 
