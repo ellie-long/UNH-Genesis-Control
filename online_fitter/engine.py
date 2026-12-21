@@ -84,16 +84,55 @@ fd.fitter_spec = _fitter_spec_wide_r
 FULL_FIT_TIE_DCHI2 = 25.0
 
 
+#: Seed grid for the quick fits (Elena Long, 2026-12-21): r on both sides of 1, kept away from
+#: r = 1 itself (where the line vanishes and any amplitude can be had from scale x (r - 1)).
+SEED_R = np.concatenate([np.geomspace(1.0 / FULL_FIT_R_MAX, 0.95, 16), np.geomspace(1.05, FULL_FIT_R_MAX, 16)])
+SEED_PHASES = 13
+
+
+def _profiled_seed(fm, avg, sign):
+    """Best (r, scale, phase) start for ``avg`` with ``scale`` of the given sign, from the data alone.
+
+    The lineshape is linear in ``scale`` and the cubic background is linear in its coefficients,
+    so for each trial (r, phase) on SEED_R x SEED_PHASES the best scale is an exact projection,
+    with no assumption about the line's size.  Before this (2026-12-21) the quick fit started
+    scale at the material preset (0.0044), twenty times the PyNMR lines' 2.2e-4; from there a
+    negatively polarized line fell into the r -> 1, scale -> bound valley and Update Constants
+    read P = -47% as +0.5% (reproduced; the DAQ's 17:28-17:46 UTC calibrations of 2026-12-21).
+    Returns (r, scale, phase) or None if no trial gives a scale of that sign."""
+    D, Dpinv = fd._cube_basis(fm)
+    g = np.asarray(avg, float)
+    g = g - D @ (Dpinv @ g)                        # the data with its best cubic removed
+    gg = float(g @ g)
+    best = None
+    for ph in np.linspace(-fd.PHASE_LIM, fd.PHASE_LIM, SEED_PHASES):
+        for r in SEED_R:
+            h = fm.real(float(r), 1.0, float(ph))  # the line at unit scale
+            h = h - D @ (Dpinv @ h)
+            hh = float(h @ h)
+            if not np.isfinite(hh) or hh <= 0.0:
+                continue
+            s = float(g @ h) / hh
+            if sign * s <= 0.0:
+                continue
+            cost = gg - s * s * hh
+            if best is None or cost < best[0]:
+                best = (cost, float(r), s, float(ph))
+    return None if best is None else best[1:]
+
+
 def _quick_fit(freqs, avg, model, centfreq, preset, sign):
-    """Fast fit of ``avg`` with the preset constants, scale restricted to ``sign``; (SSR, params)."""
+    """Fast fit of ``avg`` with the preset constants, scale restricted to ``sign``; (SSR, params).
+    Started from _profiled_seed (the data's own size), not the preset scale."""
     base = {k: float(preset[k]) for k in BASE_KEYS[model] if k != "phase"}
     base["omegD"] = centfreq
     base["phase"] = float(np.deg2rad(preset.get("phase_deg", 0.0)))
     fm = dm.FastModel(freqs, base, model, with_cube=True)
-    s0 = sign * abs(base["scale"])
-    res = fd.fit_signal_fast(fm, avg, dict(base, r=FULL_FIT_R0, scale=s0), None,
+    seed = _profiled_seed(fm, avg, sign)
+    r0, s0, ph0 = seed if seed is not None else (FULL_FIT_R0, sign * abs(base["scale"]), base["phase"])
+    res = fd.fit_signal_fast(fm, avg, dict(base, r=r0, scale=s0, phase=ph0), None,
                              free=("r", "scale", "phase"),
-                             p0_override={"r": FULL_FIT_R0, "scale": s0, "phase": base["phase"]},
+                             p0_override={"r": r0, "scale": s0, "phase": ph0},
                              bounds_override={"r": (1.0 / FULL_FIT_R_MAX, FULL_FIT_R_MAX),
                                               "scale": (0.0, np.inf) if sign > 0 else (-np.inf, 0.0),
                                               "phase": (-fd.PHASE_LIM, fd.PHASE_LIM)})
@@ -367,6 +406,16 @@ class FitEngine:
         # r seeded at P = +/-20% (not the generic 1.5), scale at either sign: full_fit_both_ways.
         res = full_fit_both_ways(freqs, avg, model, centfreq, dm.MATERIALS[preset_name])
         p = res["params"]
+        # Never adopt a fit that ended with scale at its bound (Elena Long, 2026-12-21): that is
+        # the r -> 1, scale -> bound valley (P ~ 0 from a strongly polarized line), and adopting
+        # it replaced a good calibration with one that read every later line as P ~ 0.
+        _f, names, _p0, _lo, hi = fd.fitter_spec(model, True, centfreq, phase_lim=fd.PHASE_LIM)
+        scale_max = abs(hi[names.index("scale")])
+        if abs(float(p["scale"])) >= 0.98 * scale_max:
+            raise RuntimeError(
+                f"Update Constants NOT applied: the fit ended with scale at its limit "
+                f"({float(p['scale']):+.4g}, r={float(p['r']):.4f}, P={100 * res['P']:+.2f}%), a "
+                f"degenerate solution; the previous constants are kept.")
         area, _flat, _c = wing_area(avg, freqs, nwing_for(span, len(freqs)))
         CC = (res["P"] / area) if area else np.nan
         # DAQ-style calibration: rectangular sum x fstep, scaled so CC_DAQ * (fstep*sum(y)) = P in %.

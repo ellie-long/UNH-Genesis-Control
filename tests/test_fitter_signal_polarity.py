@@ -87,6 +87,93 @@ def test_the_quick_fits_pick_the_polarity_and_the_sign_of_P(P, polarity):
     assert 100 * dm.ratio_P(fits[best][1]["r"]) == pytest.approx(P, abs=3.0)
 
 
+# --- Lines at the PyNMR's real size (Elena Long, 2026-12-21) --------------------------------------
+# The cases above are built at the preset's scale (0.0044).  The DAQ's PyNMR lines are twenty
+# times smaller (scale 2.2e-4 in every good calibration of 2026-12-20); at that size Update
+# Constants used to start scale at the preset, fall into the r -> 1, scale -> bound valley, and
+# read a P = -47% plateau as about +0.5% (the DAQ, 2026-12-21 17:28-17:46 UTC).
+PYNMR_SCALE = 2.2e-4
+PYNMR_NOISE = NOISE_V * PYNMR_SCALE / 0.004423     # the same signal-to-noise as the cases above
+
+
+def _small_lines(P, polarity, n, rng):
+    f, fm, _base = _truth()
+    r = E._r_from_P(P) if P >= 0 else 1.0 / E._r_from_P(-P)
+    clean = fm.real(r, PYNMR_SCALE, 0.0) + dm.cubic(f, 0.0, 5e-4, -1e-3, 2.5e-3)
+    return f, [polarity * (clean + rng.normal(0.0, PYNMR_NOISE, f.size)) for _ in range(n)]
+
+
+@pytest.fixture(scope="module")
+def small_cases():
+    rng = np.random.default_rng(SEED + 2)
+    out = {}
+    for P, pol in ((-47, 1), (47, -1)):
+        f, lines = _small_lines(P / 100.0, pol, 11, rng)
+        eng = E.FitEngine("d-butanol")
+        for line in lines[:10]:
+            eng.fit_line(f, line, E.MODE_EQUILIBRIUM, span=SPAN, centfreq=CENTRE)
+        uc = eng.update_constants()
+        out[(P, pol)] = (eng, uc, eng.fit_line(f, lines[10], E.MODE_EQUILIBRIUM, span=SPAN, centfreq=CENTRE))
+    return out
+
+
+@pytest.mark.parametrize("P, polarity", ((-47, 1), (47, -1)))
+def test_update_constants_reads_P_at_the_pynmr_line_size(small_cases, P, polarity):
+    eng, uc, out = small_cases[(P, polarity)]
+    assert uc["P"] == pytest.approx(P, abs=1.5)
+    assert uc["polarity"] == polarity
+    assert abs(uc["params"]["scale"]) == pytest.approx(PYNMR_SCALE, rel=0.1)   # not at its bound
+    assert out["P_fit"] == pytest.approx(P, abs=2.0)
+    assert out["P_area"] == pytest.approx(P, abs=2.0)
+    assert abs(out["phase_deg"]) < 30
+    assert not out.get("warning")
+
+
+def test_a_calibration_kept_from_positive_P_reads_a_negative_line():
+    """The DAQ's interim fix: reload a +47% calibration, then fit -47% lines with it."""
+    rng = np.random.default_rng(SEED + 3)
+    f, plus = _small_lines(0.47, 1, 10, rng)
+    eng = E.FitEngine("d-butanol")
+    for line in plus:
+        eng.fit_line(f, line, E.MODE_EQUILIBRIUM, span=SPAN, centfreq=CENTRE)
+    eng.update_constants()
+    _f, minus = _small_lines(-0.47, 1, 1, rng)
+    out = eng.fit_line(f, minus[0], E.MODE_EQUILIBRIUM, span=SPAN, centfreq=CENTRE)
+    assert out["P_fit"] == pytest.approx(-47, abs=2.0)
+    assert out["P_area"] == pytest.approx(-47, abs=2.0)
+    assert out["r"] < 1
+
+
+@pytest.mark.parametrize("polarity", (1, -1))
+def test_quick_fit_seed_does_not_depend_on_the_preset_scale(polarity):
+    rng = np.random.default_rng(SEED + 4)
+    f, lines = _small_lines(-0.47, polarity, 10, rng)
+    avg = np.mean(lines, axis=0)
+    preset = dm.MATERIALS[E.MATERIAL_ALIASES["d-butanol"]]
+    fits = {sign: E._quick_fit(f, avg, "double", CENTRE, preset, sign) for sign in (1, -1)}
+    best = min(fits, key=lambda k: fits[k][0])
+    assert best == polarity
+    assert 100 * dm.ratio_P(fits[best][1]["r"]) == pytest.approx(-47, abs=3.0)
+    assert abs(fits[best][1]["scale"]) == pytest.approx(PYNMR_SCALE, rel=0.15)
+
+
+def test_a_fit_with_scale_at_its_bound_is_never_adopted(cases, monkeypatch):
+    """The degenerate r -> 1, scale -> bound result raises and keeps the previous constants."""
+    eng, _uc, _out, f, line = cases[(40, -1)]
+    before = (eng._CC, eng._scale, dict(eng._base))
+    _func, names, _p0, _lo, hi = E.fd.fitter_spec("double", True, CENTRE, phase_lim=E.fd.PHASE_LIM)
+    bound = hi[names.index("scale")]
+
+    def degenerate(freqs, avg, model, centfreq, preset):    # the DAQ's 17:33 UTC result
+        return dict(params=dict(eng._eq_params, r=1.0013, scale=-bound), P=dm.ratio_P(1.0013),
+                    resid=np.zeros(len(freqs)))
+
+    monkeypatch.setattr(E, "full_fit_both_ways", degenerate)
+    with pytest.raises(RuntimeError, match="NOT applied"):
+        eng.update_constants(avg_signal=line)
+    assert (eng._CC, eng._scale, dict(eng._base)) == before
+
+
 def test_scale_may_be_negative_in_the_full_fit_only_by_sign():
     _func, names, _p0, lo, hi = E.fd.fitter_spec("double", True, CENTRE, phase_lim=E.fd.PHASE_LIM)
     k = names.index("scale")
