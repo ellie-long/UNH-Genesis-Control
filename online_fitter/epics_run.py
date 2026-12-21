@@ -59,6 +59,10 @@ def constants_time_text(epoch):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(epoch))
 
 DEFAULT_PREFIX = "UNH:GEN:SSRF:FIT"
+#: saved calibrations listed on the fitter screen for Load (Ells, 2026-12-21)
+CONSTANTS_ROWS = 10
+#: the list is re-read this often (s), so a calibration saved elsewhere appears
+CONSTANTS_LIST_PERIOD = 10.0
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_FIT_PORT = 8777
 DEFAULT_PUBLISH_PORT = 8778
@@ -102,6 +106,9 @@ class FitterEpicsInterface:
         # every Update Constants is saved here and the newest reloaded at start (live only)
         self.constants_dir = constants_dir
         self._constants_reloaded = False
+        self._recent_constants = []          # the listed files, row by row
+        self._loaded_constants = ""          # the file now in use, if from disk
+        self._constants_listed_at = 0.0
 
         builder.SetDeviceName(self.prefix)
         self.pvs = {}
@@ -268,6 +275,17 @@ class FitterEpicsInterface:
         p["CONSTANTS_TIME"] = builder.aIn("CONSTANTS_TIME", EGU="s", PREC=0)
         p["CONSTANTS_TS"] = builder.stringIn("CONSTANTS_TS")
         p["CONSTANTS_AGE"] = builder.stringIn("CONSTANTS_AGE")
+        # Load an earlier calibration (Ells, 2026-12-21): the newest saved
+        # calibrations for this material, one line each, and the row to load
+        for i in range(CONSTANTS_ROWS):
+            p[f"CONSTANTS_ROW{i}"] = builder.longStringIn(f"CONSTANTS_ROW{i}", length=160)
+        p["LOAD_CONSTANTS_CMD"] = builder.longOut(
+            "LOAD_CONSTANTS_CMD",
+            initial_value=-1,
+            DRVL=-1,
+            DRVH=CONSTANTS_ROWS - 1,
+            on_update_name=self._on_load_constants,
+        )
 
         # Arrays for Phoebus plots.
         for name in (
@@ -343,6 +361,8 @@ class FitterEpicsInterface:
 
             self._sync_nmr_source_readbacks()
             self._publish_constants_age()
+            if time.time() - self._constants_listed_at >= CONSTANTS_LIST_PERIOD:
+                self._list_constants()
             self._stop.wait(0.5)
 
     def _set_constants_time(self, epoch):
@@ -648,12 +668,13 @@ class FitterEpicsInterface:
         ).start()
 
     def _reload_constants(self):
-        """At start: the newest saved Update Constants for this material, if any."""
+        """At start: the newest saved Update Constants for this material, or the
+        one an operator loaded by hand since (constants_store.startup_choice)."""
         if not self.constants_dir:
             return
         engine = self.holder.engine
         try:
-            path, doc = CS.newest(self.constants_dir, str(getattr(engine, "material", "")))
+            path, doc, by_hand = CS.startup_choice(self.constants_dir, str(getattr(engine, "material", "")))
             if path is None:
                 self.pvs["WARNING"].set("No saved calibration for this material: run Update Constants")
                 return
@@ -661,11 +682,79 @@ class FitterEpicsInterface:
             self._publish_constants_snapshot()
             fitted = CS.fitted_time(doc)
             self._set_constants_time(fitted if fitted is not None else path.stat().st_mtime)
+            self._loaded_constants = path.name
+            how = "loaded by hand" if by_hand else "Update Constants"
             self.pvs["WARNING"].set(
-                f"Calibration reloaded from the Update Constants of {doc.get('fitted_local', path.stem)}"[:255])
-            log.info("reloaded fitter constants from %s", path)
+                f"Calibration reloaded: the {how} of {doc.get('fitted_local', path.stem)}"[:255])
+            log.info("reloaded fitter constants from %s (%s)", path, how)
         except Exception as exc:  # noqa: BLE001 - a bad file must not stop the fitter
             self.pvs["WARNING"].set(f"Saved calibration not reloaded: {exc}"[:255])
+        finally:
+            self._list_constants()
+
+    def _list_constants(self):
+        """Publish the newest saved calibrations for this material, one row each
+        (the one in use marked), for the screen's Load buttons."""
+        self._constants_listed_at = time.time()
+        engine = self.holder.engine
+        found = []
+        if self.constants_dir and engine is not None:
+            try:
+                found = CS.recent(self.constants_dir, str(getattr(engine, "material", "")), CONSTANTS_ROWS)
+            except Exception as exc:  # noqa: BLE001 - the list is a convenience
+                log.warning("cannot list saved calibrations: %s", exc)
+        self._recent_constants = [path for path, _doc in found]
+        for i in range(CONSTANTS_ROWS):
+            text = ""
+            if i < len(found):
+                path, doc = found[i]
+                in_use = path.name == getattr(self, "_loaded_constants", "")
+                text = CS.summary(doc) + ("   << in use" if in_use else "")
+            self.pvs[f"CONSTANTS_ROW{i}"].set(text)
+
+    def _on_load_constants(self, new_value, _pv):
+        """Load the saved calibration of a listed row (Ells, 2026-12-21): the
+        same as the reload at start, with no restart.  Refused while Update
+        Constants runs, and for another material's calibration."""
+        try:
+            row = int(new_value)
+        except (TypeError, ValueError):
+            row = -1
+        if row < 0:
+            return
+        self.pvs["LOAD_CONSTANTS_CMD"].set(-1, process=False)
+        if not self.constants_dir or not self._ready():
+            self.pvs["WARNING"].set("Load: no saved calibrations here, or the fitter is not ready")
+            return
+        if row >= len(self._recent_constants):
+            self.pvs["WARNING"].set(f"Load: no saved calibration in row {row + 1}")
+            return
+        if not self._update_lock.acquire(blocking=False):
+            self.pvs["WARNING"].set("Load refused: Update Constants is running")
+            return
+        try:
+            path = self._recent_constants[row]
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            engine = self.holder.engine
+            material = str(getattr(engine, "material", ""))
+            if (doc.get("constants") or {}).get("material") != material:
+                self.pvs["WARNING"].set(f"Load refused: {path.name} is not a {material} calibration")
+                return
+            engine.import_constants(doc["constants"])
+            self._publish_constants_snapshot()
+            self.pvs["CALIBRATED"].set(1)
+            fitted = CS.fitted_time(doc)
+            self._set_constants_time(fitted if fitted is not None else path.stat().st_mtime)
+            self._loaded_constants = path.name
+            CS.select(self.constants_dir, path)
+            self.pvs["WARNING"].set(
+                f"Loaded the calibration of {doc.get('fitted_local', path.stem)} ({path.name})"[:255])
+            log.info("loaded fitter constants from %s by hand", path)
+        except Exception as exc:  # noqa: BLE001 - a bad file must not stop the fitter
+            self.pvs["WARNING"].set(f"Load failed: {exc}"[:255])
+        finally:
+            self._update_lock.release()
+            self._list_constants()
 
     def _save_constants(self, result):
         """After a successful Update Constants: one new file (never overwrites)."""
@@ -673,6 +762,8 @@ class FitterEpicsInterface:
             return ""
         try:
             path = CS.save(self.constants_dir, self.holder.engine.export_constants(), result)
+            self._loaded_constants = path.name
+            self._list_constants()
             return f"; saved {path.name}"
         except Exception as exc:  # noqa: BLE001 - the fit itself succeeded
             return f"; NOT saved: {exc}"

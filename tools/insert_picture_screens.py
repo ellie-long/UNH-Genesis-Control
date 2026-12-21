@@ -39,8 +39,11 @@ def apply(name: str) -> bool:
     path = ROOT / "gui" / name
     old_w, x, y, w, header = SCREENS[name]
     text = path.read_text(encoding="utf-8")
-    new = _EMBED.sub("", text)
-    new = new.replace("</display>", "  " + panopticon.insert_embed(x, y, w) + "\n</display>", 1)
+    embed = "\n  " + panopticon.insert_embed(x, y, w)
+    if _EMBED.search(text):                         # in place, so other scripts' blocks stay put
+        new = _EMBED.sub(lambda _m: embed, text, count=1)
+    else:
+        new = text.replace("</display>", embed.lstrip("\n") + "\n</display>", 1)
     width = x + w + 8
     new = re.sub(r"(<display[^>]*>.*?<width>)\d+(</width>)", lambda m: f"{m.group(1)}{width}{m.group(2)}",
                  new, count=1, flags=re.S)

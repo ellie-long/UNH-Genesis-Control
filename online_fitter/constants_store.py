@@ -82,14 +82,17 @@ def _plain(value):
         return str(value)
 
 
-def newest(directory, material: str | None = None):
-    """The newest readable calibration file, optionally for one material.
-
-    Returns (path, doc) or (None, None).  Unreadable or foreign files are skipped."""
+def recent(directory, material: str | None = None, limit: int | None = 10):
+    """The newest readable calibration files, newest first, optionally for one
+    material: up to ``limit`` (path, doc) pairs (None: all).  Unreadable or
+    foreign files are skipped."""
     directory = Path(directory)
     if not directory.is_dir():
-        return None, None
+        return []
+    found = []
     for path in sorted(directory.glob(PREFIX + "*.json"), reverse=True):
+        if limit is not None and len(found) >= limit:
+            break
         try:
             doc = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -101,5 +104,79 @@ def newest(directory, material: str | None = None):
             continue
         if material is not None and constants.get("material") != material:
             continue
-        return path, doc
-    return None, None
+        found.append((path, doc))
+    return found
+
+
+def newest(directory, material: str | None = None):
+    """The newest readable calibration file, optionally for one material.
+
+    Returns (path, doc) or (None, None).  Unreadable or foreign files are skipped."""
+    found = recent(directory, material, limit=1)
+    return found[0] if found else (None, None)
+
+
+def summary(doc) -> str:
+    """One line for the fitter screen's list of saved calibrations: when it was
+    fitted, P (%), r, CC, scale and phase (deg)."""
+    import math
+
+    ref = doc.get("reference") or {}
+    params = (doc.get("constants") or {}).get("params") or {}
+
+    def num(value, fmt):
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return "?"
+        return format(v, fmt) if math.isfinite(v) else "?"
+
+    when = str(doc.get("fitted_local") or doc.get("fitted_utc") or "?")[:19].replace("T", " ")
+    try:
+        phase = math.degrees(float(params.get("phase")))
+    except (TypeError, ValueError):
+        phase = None
+    return (f"{when}   P {num(ref.get('P'), '+.2f')} %   r {num(ref.get('r'), '.4f')}   "
+            f"CC {num(ref.get('CC'), '.4g')}   scale {num(params.get('scale'), '+.3g')}   "
+            f"phase {num(phase, '+.1f')} deg")
+
+
+#: Elena Long (2026-12-21): which saved calibration an operator chose with Load
+#: on the fitter screen, so a restart keeps it.  Not a calibration (no PREFIX,
+#: so newest() and recent() never see it): it names one, and when it was
+#: chosen.  Rewritten on every Load; the calibrations themselves never change.
+SELECTED = "selected_constants.json"
+
+
+def select(directory, path, now: float | None = None) -> Path:
+    """Record that the calibration file ``path`` was loaded by hand at ``now``."""
+    directory = Path(directory)
+    now = time.time() if now is None else float(now)
+    doc = {"format": FORMAT + "_selection", "file": Path(path).name, "selected_epoch": now,
+           "selected_utc": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds")}
+    target = directory / SELECTED
+    tmp = target.with_suffix(".json.part")
+    tmp.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, target)
+    return target
+
+
+def startup_choice(directory, material: str | None = None):
+    """The calibration to load at start: the newest Update Constants, unless an
+    operator loaded another one by hand after that one was fitted.
+
+    Returns (path, doc, chosen_by_hand); (None, None, False) when there is none."""
+    directory = Path(directory)
+    path, doc = newest(directory, material)
+    try:
+        sel = json.loads((directory / SELECTED).read_text(encoding="utf-8"))
+        name, when = Path(str(sel["file"])).name, float(sel["selected_epoch"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return path, doc, False
+    newest_time = fitted_time(doc) if doc is not None else None
+    if newest_time is not None and newest_time >= when:
+        return path, doc, False                    # an Update Constants since the choice wins
+    for candidate, cdoc in recent(directory, material, limit=None):
+        if candidate.name == name:
+            return candidate, cdoc, True
+    return path, doc, False                        # the chosen file is gone or another material's
