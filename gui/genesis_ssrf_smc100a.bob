@@ -109,10 +109,10 @@
     <pv_name>ca://$(P):COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -145,10 +145,10 @@
     <pv_name>ca://$(P):WRITE_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="210" green="130" blue="20" />
+      <color red="240" green="190" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -464,10 +464,10 @@
     <pv_name>ca://$(P):RF_RBV</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="170" green="170" blue="170" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -587,10 +587,10 @@
     <pv_name>ca://$(P):FM_RBV</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="170" green="170" blue="170" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -1034,10 +1034,10 @@
     <pv_name>ca://$(P):SWEEP_ARM_RBV</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="170" green="170" blue="170" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">

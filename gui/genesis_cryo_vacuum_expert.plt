@@ -31,7 +31,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:VAC:Pump_PI</name>
       <axis>0</axis>
-      <color><red>0</red><green>0</green><blue>255</blue></color>
+      <color><red>0</red><green>114</green><blue>178</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -47,7 +47,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:VAC:OVC_PI</name>
       <axis>0</axis>
-      <color><red>200</red><green>0</green><blue>0</blue></color>
+      <color><red>230</red><green>159</green><blue>0</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>

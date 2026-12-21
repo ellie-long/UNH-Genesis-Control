@@ -9,7 +9,7 @@ GUI = ROOT / "gui"
 
 def test_cryo_navigation_complete():
     screens = list(GUI.glob("genesis_cryo*.bob"))
-    assert len(screens) == 14
+    assert len(screens) == 15          # + the Fridge sensor details (2026-12-21)
     for page in screens:
         root = ET.parse(page).getroot()
         for action in root.findall(".//action[@type='open_display']"):

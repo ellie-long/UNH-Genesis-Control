@@ -115,10 +115,10 @@
     <pv_name>ca://$(P):COMM_STATUS</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -142,10 +142,10 @@
     <pv_name>ca://$(P):SIMULATION</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -169,10 +169,10 @@
     <pv_name>ca://$(P):X_REFERENCED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -196,10 +196,10 @@
     <pv_name>ca://$(P):Y_REFERENCED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -418,10 +418,10 @@
     <pv_name>ca://$(P):X_POSITION_FRESH</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="led" version="2.0.0">
@@ -433,10 +433,10 @@
     <pv_name>ca://$(P):X_BUSY</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="led" version="2.0.0">
@@ -448,10 +448,10 @@
     <pv_name>ca://$(P):X_MOTOR_ENABLE</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -493,10 +493,10 @@
     <pv_name>ca://$(P):Y_POSITION_FRESH</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="led" version="2.0.0">
@@ -508,10 +508,10 @@
     <pv_name>ca://$(P):Y_BUSY</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="led" version="2.0.0">
@@ -523,10 +523,10 @@
     <pv_name>ca://$(P):Y_MOTOR_ENABLE</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="rectangle" version="2.0.0">
@@ -588,7 +588,7 @@
     <name>ESTOP</name>
     <x>200</x><y>637</y><width>150</width><height>42</height>
     <text>STOP ALL</text>
-    <background_color><color red="200" green="50" blue="50" /></background_color>
+    <background_color><color red="213" green="94" blue="0" /></background_color>
     <foreground_color><color red="255" green="255" blue="255" /></foreground_color>
     <actions><action type="write_pv">
       <pv_name>ca://$(P):ESTOP</pv_name><value>1</value>
@@ -617,10 +617,10 @@
     <pv_name>ca://$(P):LIMITS_CONFIGURABLE</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -644,10 +644,10 @@
     <pv_name>ca://$(P):X_SOFT_LIMITS_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -671,10 +671,10 @@
     <pv_name>ca://$(P):Y_SOFT_LIMITS_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">

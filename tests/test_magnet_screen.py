@@ -94,10 +94,12 @@ def test_which_commands_ask_first():
     for combo in ("ExpertMode", "IgnoreInductance"):
         w = next(w for w in root.iter("widget") if w.findtext("name") == combo)
         assert w.findtext("confirm") == "false", combo
-    # the outage button is the big red one (review issue 19)
+    # the outage button is the big red one (review issue 19), the alarm
+    # vermillion since the colour-blind-safe palette (2026-12-21)
     out = buttons["OUTAGE"][0]
     assert int(out.findtext("width")) >= 400 and int(out.findtext("height")) >= 60
-    assert out.find("background_color/color").get("red") == "200"
+    c = out.find("background_color/color")
+    assert (c.get("red"), c.get("green"), c.get("blue")) == ("213", "94", "0")
 
 
 def test_panopticon_card_is_live_and_links_the_magnet_tab():
@@ -134,9 +136,13 @@ def test_three_linked_targets_and_the_fringe_chart():
                   "=arrayOf(`ca://UNH:GEN:MAG:FRINGE_FIELD_G`)"]
     colours = [tuple(int(t.find("color/color").get(c)) for c in ("red", "green", "blue"))
                for t in plot.iter("trace")]
-    points, now = colours[0], colours[2]
-    assert points[2] > 150 and points[0] < 50                    # blue
-    assert now[0] > 150 and now[1] < 80 and now[2] < 80          # red
+    points, fit, now = colours
+    # Okabe-Ito (2026-12-21): the points blue, the fit black, the live reading
+    # vermillion (an orange fit and a vermillion point look alike to a
+    # red/green colour-blind eye)
+    assert points == (0, 114, 178)                               # blue
+    assert fit == (0, 0, 0)                                      # black
+    assert now == (213, 94, 0)                                   # vermillion
     sizes = [int(t.findtext("point_size")) for t in plot.iter("trace")]
     assert sizes[2] == sizes[0]                                  # colour only, not size
     assert plot.findtext("show_legend") == "false"               # no new label

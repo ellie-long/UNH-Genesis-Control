@@ -79,7 +79,15 @@ def write_ini(run: Path, ca_ports: list[int], pva_ports: list[int] = ()) -> Path
         "org.phoebus.pv.jackie/use_env=false\n"
         f"org.phoebus.pv.jackie/ca_address_list={addr}\n"
         "org.phoebus.pv.jackie/ca_auto_address_list=false\n"
-        "org.phoebus.pv.jackie/ca_max_array_bytes=262144\n" + pva, encoding="utf-8")
+        "org.phoebus.pv.jackie/ca_max_array_bytes=262144\n"
+        # the live screens' colour-blind-safe named colours (alarm borders, LED
+        # defaults), by absolute path: forward slashes, as a backslash is an
+        # escape in this file (Elena Long, 2026-12-21)
+        "org.csstudio.display.builder.model/color_files="
+        f"{(REPO_ROOT / 'configs' / 'phoebus' / 'genesis_colors.def').resolve().as_posix()}\n"
+        # every display opens at 125 %, as on the DAQ (Ells, 2026-12-21)
+        "org.csstudio.display.builder.runtime/default_zoom_factor=125\n" + pva,
+        encoding="utf-8")
     return path
 
 

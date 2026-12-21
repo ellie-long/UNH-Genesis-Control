@@ -31,7 +31,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:CELL:Cell_PI</name>
       <axis>0</axis>
-      <color><red>0</red><green>0</green><blue>255</blue></color>
+      <color><red>0</red><green>114</green><blue>178</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>

@@ -202,6 +202,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:COLDBOARD:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Dev0COMM</name>
@@ -311,6 +317,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:CELL:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Dev1COMM</name>
@@ -420,6 +432,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:VAC:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Dev2COMM</name>
@@ -529,6 +547,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:ION:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Dev3COMM</name>
@@ -638,6 +662,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:FIELD:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Dev4COMM</name>
@@ -747,6 +777,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:FRIDGE:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Dev5COMM</name>
@@ -856,6 +892,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:MAG:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Dev6COMM</name>

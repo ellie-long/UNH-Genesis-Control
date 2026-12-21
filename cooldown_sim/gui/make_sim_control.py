@@ -21,7 +21,18 @@ P = "UNH:GEN:SIM"
 W, H = 1400, 1190
 
 NAVY = (0, 53, 145)
-RED = (190, 20, 20)
+# Colour-blind safe (Elena Long, 2026-12-21), as on the live screens
+# (tools/make_panopticon.py): the banner and the fitter's trace the alarm
+# vermillion, the truth the Okabe-Ito blue; LEDs on the OK blue-green, off
+# grey; the go / caution / stop buttons pale tints of OK, warning and alarm.
+# Red against green is what a red/green colour-blind eye cannot tell apart.
+RED = (213, 94, 0)
+BLUE = (0, 114, 178)
+STATUS_OK = (0, 158, 115)
+OFF = (190, 190, 190)
+GO_TINT = (191, 231, 220)
+CAUTION_TINT = (250, 230, 200)
+STOP_TINT = (246, 214, 191)
 CARD = (245, 248, 252)
 CARD_HEADER = (220, 231, 243)
 WHITE = (255, 255, 255)
@@ -81,9 +92,11 @@ def update(pv, x, y, w, h, size=11, bold=False, fmt=None, prec=None, units=True)
 
 
 def led(pv, x, y, size=20):
+    """On the OK blue-green, off grey: never Phoebus's default dark-green off."""
     return (f'<widget type="led" version="2.0.0"><name>{_name("Led")}</name>'
             f"<pv_name>ca://{pv}</pv_name><x>{x}</x><y>{y}</y><width>{size}</width>"
-            f"<height>{size}</height></widget>")
+            f"<height>{size}</height><off_color>{col(OFF)}</off_color><on_color>{col(STATUS_OK)}</on_color>"
+            f"</widget>")
 
 
 def button(text, pv, value, x, y, w=90, h=30, confirm=None, bg=None):
@@ -137,7 +150,7 @@ def history_plot(x, y, w, h):
             f"<log_scale>false</log_scale><show_grid>true</show_grid></x_axis>"
             f"<y_axes><y_axis><title>P (%)</title><autoscale>true</autoscale><minimum>-60</minimum><maximum>60</maximum><log_scale>false</log_scale>"
             f"<show_grid>true</show_grid><on_right>false</on_right></y_axis></y_axes>"
-            f"<traces>{trace('truth', P + ':HIST_TRUE_P', NAVY)}{trace('fitter', P + ':HIST_FIT_P', RED)}"
+            f"<traces>{trace('truth', P + ':HIST_TRUE_P', BLUE)}{trace('fitter', P + ':HIST_FIT_P', RED)}"
             f"</traces></widget>")
 
 
@@ -179,14 +192,14 @@ def world_card(x, y, w):
     w.append(update(f"{P}:WORLD_PHASE", x + 40, y + 34, 300, 26, 12, True))
     w.append(update(f"{P}:WORLD_HINT", x + 345, y + 34, 300, 26, 10))
     bx, by = x + 15, y + 68
-    w.append(button("Start Cool-down Sim", f"{P}:START_COOLDOWN_CMD", 1, bx, by, 170, 30, bg=(200, 235, 205)))
+    w.append(button("Start Cool-down Sim", f"{P}:START_COOLDOWN_CMD", 1, bx, by, 170, 30, bg=GO_TINT))
     w.append(button("Target Stick Insert", f"{P}:INSERT_CMD", 1, bx + 178, by, 160, 30,
                     confirm="Insert the target stick? The pumps go off, T1/T3 and the NMR go down, "
                             "the fridge goes to ~4.2 K; then turn the backing pump and the Roots back on."))
     w.append(button("Warm up", f"{P}:WARMUP_CMD", 1, bx + 346, by, 100, 30,
-                    confirm="Warm the cryostat up to room temperature?", bg=(250, 230, 200)))
+                    confirm="Warm the cryostat up to room temperature?", bg=CAUTION_TINT))
     w.append(button("Reset to warm", f"{P}:RESET_WARM_CMD", 1, bx + 454, by, 176, 30,
-                    confirm="Reset everything to warm and off at once?", bg=(245, 205, 205)))
+                    confirm="Reset everything to warm and off at once?", bg=STOP_TINT))
     rows = (("Backing pump", "BACKING", ("On", 1), ("Off", 0)),
             ("Roots", "ROOTS", ("On", 1), ("Off", 0)),
             ("Shells vacuum", "SHELLS_LEAK", ("Leak", 1), ("Fix", 0)),
@@ -230,8 +243,8 @@ def build() -> str:
     w.append(update(f"{P}:RUNNING", x + 392, y + 70, 110, 28, 12, True))
     w.append(label("Speed", x + 515, y + 40, 80, 24, 11, False, MUTED))
     w.append(update(f"{P}:SPEED_RBV", x + 515, y + 64, 140, 40, 18, True))
-    w.append(button("Run", f"{P}:RUN_CMD", 1, x + 15, y + 118, 100, 34, bg=(200, 235, 205)))
-    w.append(button("Pause", f"{P}:RUN_CMD", 0, x + 125, y + 118, 100, 34, bg=(250, 230, 200)))
+    w.append(button("Run", f"{P}:RUN_CMD", 1, x + 15, y + 118, 100, 34, bg=GO_TINT))
+    w.append(button("Pause", f"{P}:RUN_CMD", 0, x + 125, y + 118, 100, 34, bg=CAUTION_TINT))
     for i, s in enumerate((1, 10, 60, 300, 600)):
         w.append(button(f"{s}x", f"{P}:SPEED_CMD", s, x + 245 + i * 62, y + 118, 56, 34))
     for i, m in enumerate((-60, -10, 10, 60)):
@@ -261,7 +274,7 @@ def build() -> str:
     w.append(update(f"{P}:LAST_EVENT", x + 75, y + 200, 430, 26, 10))
     w.append(button("End session", f"{P}:END_SESSION_CMD", 1, x + 515, y + 198, 130, 30,
                     confirm="End the simulated cool-down? All replay IOCs will stop and the "
-                            "after-action report will be written.", bg=(245, 205, 205)))
+                            "after-action report will be written.", bg=STOP_TINT))
 
     # faults card
     x, y = 20, 600
@@ -309,11 +322,11 @@ def build() -> str:
     w.append(button("MW on", f"{P}:MW_ON_CMD", 1, x + 15, yb, 70, 30))
     w.append(button("MW off", f"{P}:MW_ON_CMD", 0, x + 89, yb, 70, 30))
     # the DAQ's quick tune: microwave frequency to the best P-up / P-down value
-    w.append(button("Magic +", f"{P}:MAGIC_PLUS_CMD", 1, x + 163, yb, 72, 30, bg=(200, 235, 205)))
-    w.append(button("Magic -", f"{P}:MAGIC_MINUS_CMD", 1, x + 239, yb, 72, 30, bg=(250, 230, 200)))
+    w.append(button("Magic +", f"{P}:MAGIC_PLUS_CMD", 1, x + 163, yb, 72, 30, bg=GO_TINT))
+    w.append(button("Magic -", f"{P}:MAGIC_MINUS_CMD", 1, x + 239, yb, 72, 30, bg=CAUTION_TINT))
     w.append(button("Take baseline", f"{P}:TAKE_BASELINE_CMD", 1, x + 315, yb, 112, 30))
     w.append(button("QUENCH", f"{P}:QUENCH_CMD", 1, x + 431, yb, 84, 30,
-                    confirm="Inject a quench-like warm-up into the simulated target?", bg=(245, 205, 205)))
+                    confirm="Inject a quench-like warm-up into the simulated target?", bg=STOP_TINT))
     w.append(button("Clear quench", f"{P}:QUENCH_CMD", 0, x + 519, yb, 120, 30))
 
     # autopilot + navigation card

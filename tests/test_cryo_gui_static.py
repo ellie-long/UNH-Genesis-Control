@@ -335,7 +335,7 @@ def test_cryo_gui_headers_and_final_schematic():
         gui.glob("genesis_cryo*.bob")
     )
 
-    assert len(bobs) == 14
+    assert len(bobs) == 15          # + the Fridge sensor details (2026-12-21)
     assert gui / "genesis_cryo_lhe.bob" in bobs
 
     for path in bobs:
@@ -497,9 +497,10 @@ def test_cryo_final_operator_acceptance_contract():
             off.get("green"),
             off.get("blue"),
         ) == (
-            "200",
-            "50",
-            "50",
+            # alarm vermillion: withheld (colour-blind safe, 2026-12-21)
+            "213",
+            "94",
+            "0",
         )
 
         assert (
@@ -507,9 +508,10 @@ def test_cryo_final_operator_acceptance_contract():
             on.get("green"),
             on.get("blue"),
         ) == (
-            "30",
-            "160",
-            "70",
+            # OK blue-green: granted
+            "0",
+            "158",
+            "115",
         )
 
     data = ET.parse(

@@ -112,10 +112,10 @@
     <pv_name>ca://UNH:GEN:SSRF:GEN:COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -181,10 +181,10 @@
     <pv_name>ca://UNH:GEN:SSRF:WGEN:COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -250,10 +250,10 @@
     <pv_name>ca://UNH:GEN:SSRF:NMR_SW:COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -319,10 +319,10 @@
     <pv_name>ca://UNH:GEN:SSRF:RF_SW:COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -581,10 +581,10 @@
     <pv_name>ca://UNH:GEN:SSRF:GEN:WRITE_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="210" green="130" blue="20" />
+      <color red="240" green="190" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -837,10 +837,10 @@
     <pv_name>ca://UNH:GEN:SSRF:WGEN:WAVEFORM_READY</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="210" green="130" blue="20" />
+      <color red="240" green="190" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -873,10 +873,10 @@
     <pv_name>ca://UNH:GEN:SSRF:WGEN:WRITE_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="210" green="130" blue="20" />
+      <color red="240" green="190" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="action_button" version="3.0.0">
@@ -1054,10 +1054,10 @@
     <pv_name>ca://UNH:GEN:SSRF:NMR_SW:WRITE_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="210" green="130" blue="20" />
+      <color red="240" green="190" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -1177,10 +1177,10 @@
     <pv_name>ca://UNH:GEN:SSRF:RF_SW:WRITE_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="210" green="130" blue="20" />
+      <color red="240" green="190" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="action_button" version="3.0.0">
@@ -1263,10 +1263,10 @@
     <pv_name>ca://UNH:GEN:SSRF:ILK:INTERLOCK_OK</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1292,10 +1292,10 @@
     <pv_name>ca://UNH:GEN:SSRF:ILK:INPUTS_OK</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1321,10 +1321,10 @@
     <pv_name>ca://UNH:GEN:SSRF:ILK:INTERLOCK_OK</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1373,10 +1373,10 @@
     <pv_name>ca://UNH:GEN:SSRF:ILK:NMR_CONNECT_PERMIT</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1402,10 +1402,10 @@
     <pv_name>ca://UNH:GEN:SSRF:ILK:SSRF_CONNECT_PERMIT</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1431,10 +1431,10 @@
     <pv_name>ca://UNH:GEN:SSRF:ILK:RF_ENABLE_PERMIT</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1529,10 +1529,10 @@
     <pv_name>ca://UNH:GEN:SSRF:SEQ:EXECUTION_ENABLED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1558,10 +1558,10 @@
     <pv_name>ca://UNH:GEN:SSRF:SEQ:PARAMETERS_OK</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1587,10 +1587,10 @@
     <pv_name>ca://UNH:GEN:SSRF:SEQ:READY</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="210" green="130" blue="20" />
+      <color red="240" green="190" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
 
@@ -1767,9 +1767,9 @@
   </widget>
 
   <widget type="label" version="2.0.0"><name>WF_FitterLabel</name><x>1225</x><y>328</y><width>65</width><height>24</height><text>Fitter</text></widget>
-  <widget type="led" version="2.0.0"><name>WF_Fitter</name><x>1288</x><y>326</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:FIT:FITTER_UP</pv_name><bit>0</bit><off_color><color red="190" green="60" blue="60" /></off_color><on_color><color red="30" green="160" blue="70" /></on_color></widget>
+  <widget type="led" version="2.0.0"><name>WF_Fitter</name><x>1288</x><y>326</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:FIT:FITTER_UP</pv_name><bit>0</bit><off_color><color red="213" green="94" blue="0" /></off_color><on_color><color red="0" green="158" blue="115" /></on_color></widget>
   <widget type="label" version="2.0.0"><name>WF_CalLabel</name><x>1325</x><y>328</y><width>72</width><height>24</height><text>Fit calibrated</text></widget>
-  <widget type="led" version="2.0.0"><name>WF_Cal</name><x>1398</x><y>326</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:FIT:CALIBRATED</pv_name><bit>0</bit><off_color><color red="145" green="145" blue="145" /></off_color><on_color><color red="30" green="160" blue="70" /></on_color></widget>
+  <widget type="led" version="2.0.0"><name>WF_Cal</name><x>1398</x><y>326</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:FIT:CALIBRATED</pv_name><bit>0</bit><off_color><color red="190" green="190" blue="190" /></off_color><on_color><color red="0" green="158" blue="115" /></on_color></widget>
   <widget type="label" version="2.0.0"><name>WF_FitAgeL</name><x>1440</x><y>328</y><width>65</width><height>24</height><text>Fit age</text></widget>
   <widget type="textupdate" version="2.0.0"><name>WF_FitAge</name><x>1502</x><y>325</y><width>70</width><height>28</height><pv_name>ca://UNH:GEN:SSRF:RECIPE:FIT_AGE_S</pv_name></widget>
   <widget type="action_button" version="3.0.0"><name>WF_OpenFitter</name><x>1590</x><y>322</y><width>125</width><height>34</height><actions><action type="open_display"><file>genesis_ssrf_fitter.bob</file><target>tab</target><description>Open NMR fitter</description></action></actions><text>Open NMR Fitter</text></widget>
@@ -1794,7 +1794,7 @@
   <widget type="label" version="2.0.0"><name>WF_RefPL</name><x>1460</x><y>462</y><width>120</width><height>24</height><text>Reference P (%)</text></widget>
   <widget type="textupdate" version="2.0.0"><name>WF_RefP</name><x>1580</x><y>458</y><width>90</width><height>28</height><pv_name>ca://UNH:GEN:SSRF:RECIPE:REFERENCE_POLARIZATION</pv_name></widget>
   <widget type="label" version="2.0.0"><name>WF_FitValidL</name><x>1690</x><y>462</y><width>80</width><height>24</height><text>Fit valid</text></widget>
-  <widget type="led" version="2.0.0"><name>WF_FitValid</name><x>1768</x><y>460</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:RECIPE:LATEST_FIT_VALID</pv_name><bit>0</bit><off_color><color red="190" green="60" blue="60" /></off_color><on_color><color red="30" green="160" blue="70" /></on_color></widget>
+  <widget type="led" version="2.0.0"><name>WF_FitValid</name><x>1768</x><y>460</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:RECIPE:LATEST_FIT_VALID</pv_name><bit>0</bit><off_color><color red="213" green="94" blue="0" /></off_color><on_color><color red="0" green="158" blue="115" /></on_color></widget>
 
   <widget type="label" version="2.0.0"><name>WF_CarrierL</name><x>1225</x><y>510</y><width>98</width><height>24</height><text>Carrier MHz</text></widget>
   <widget type="textentry" version="3.0.0"><name>WF_Carrier</name><x>1320</x><y>506</y><width>92</width><height>28</height><pv_name>ca://UNH:GEN:SSRF:RECIPE:CARRIER_MHZ</pv_name><precision>6</precision></widget>
@@ -1818,7 +1818,7 @@
 
   <widget type="action_button" version="3.0.0"><name>WF_GenerateLoad</name><x>1230</x><y>602</y><width>190</width><height>52</height><text>GENERATE / LOAD</text><actions><action type="write_pv"><pv_name>ca://UNH:GEN:SSRF:RECIPE:GENERATE_LOAD_CMD</pv_name><value>1</value><description>GENERATE / LOAD</description></action></actions></widget>
   <widget type="label" version="2.0.0"><name>WF_PreparedL</name><x>1440</x><y>616</y><width>78</width><height>24</height><text>Prepared</text></widget>
-  <widget type="led" version="2.0.0"><name>WF_Prepared</name><x>1518</x><y>614</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:SEQ:PREPARED</pv_name><bit>0</bit><off_color><color red="145" green="145" blue="145" /></off_color><on_color><color red="30" green="160" blue="70" /></on_color></widget>
+  <widget type="led" version="2.0.0"><name>WF_Prepared</name><x>1518</x><y>614</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:SEQ:PREPARED</pv_name><bit>0</bit><off_color><color red="190" green="190" blue="190" /></off_color><on_color><color red="0" green="158" blue="115" /></on_color></widget>
   <widget type="textupdate" version="2.0.0"><name>WF_PrepareState</name><x>1560</x><y>608</y><width>130</width><height>32</height><pv_name>ca://UNH:GEN:SSRF:SEQ:PREPARE_STATE</pv_name></widget>
   <widget type="textupdate" version="2.0.0"><name>WF_RecipeState</name><x>1700</x><y>608</y><width>180</width><height>32</height><pv_name>ca://UNH:GEN:SSRF:RECIPE:STATE</pv_name></widget>
 
@@ -1827,7 +1827,7 @@
   <widget type="action_button" version="3.0.0"><name>WF_BURN</name><x>1390</x><y>700</y><width>200</width><height>76</height><text>BURN ONCE</text><actions><action type="write_pv"><pv_name>ca://UNH:GEN:SSRF:SEQ:START_CMD</pv_name><value>1</value><description>BURN ONCE</description></action></actions></widget>
   <widget type="action_button" version="3.0.0"><name>WF_ABORT</name><x>1605</x><y>712</y><width>145</width><height>54</height><text>ABORT</text><actions><action type="write_pv"><pv_name>ca://UNH:GEN:SSRF:SEQ:ABORT_CMD</pv_name><value>1</value><description>ABORT</description></action></actions></widget>
   <widget type="label" version="2.0.0"><name>WF_ArmedL</name><x>1770</x><y>726</y><width>55</width><height>24</height><text>Armed</text></widget>
-  <widget type="led" version="2.0.0"><name>WF_Armed</name><x>1825</x><y>724</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:SEQ:EXECUTION_ARMED</pv_name><bit>0</bit><off_color><color red="145" green="145" blue="145" /></off_color><on_color><color red="220" green="140" blue="20" /></on_color></widget>
+  <widget type="led" version="2.0.0"><name>WF_Armed</name><x>1825</x><y>724</y><width>24</width><height>24</height><pv_name>ca://UNH:GEN:SSRF:SEQ:EXECUTION_ARMED</pv_name><bit>0</bit><off_color><color red="190" green="190" blue="190" /></off_color><on_color><color red="240" green="190" blue="0" /></on_color></widget>
 
   <widget type="label" version="2.0.0"><name>WF_StateL</name><x>1225</x><y>800</y><width>75</width><height>24</height><text>Burn state</text></widget>
   <widget type="textupdate" version="2.0.0"><name>WF_State</name><x>1300</x><y>796</y><width>180</width><height>30</height><pv_name>ca://UNH:GEN:SSRF:SEQ:EXECUTION_STATE</pv_name></widget>

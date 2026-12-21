@@ -1,13 +1,13 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <display version="2.0.0">
   <name>Genesis Microwave Subsystem</name>
-  <width>1180</width>
+  <width>1488</width>
   <height>1260</height>
   <widget type="rectangle" version="2.0.0">
     <name>Header_Background</name>
     <x>0</x>
     <y>0</y>
-    <width>1180</width>
+    <width>1488</width>
     <height>70</height>
     <line_width>0</line_width>
     <line_color>
@@ -112,10 +112,10 @@
     <pv_name>ca://UNH:GEN:MW:PS:COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -181,10 +181,10 @@
     <pv_name>ca://UNH:GEN:MW:SRC:MW_Connected</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -250,10 +250,10 @@
     <pv_name>ca://UNH:GEN:MW:SUP:SystemConnected</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -319,10 +319,10 @@
     <pv_name>ca://UNH:GEN:MW:ROBOT:COMM_STATUS</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -431,10 +431,10 @@
     <pv_name>ca://UNH:GEN:MW:SUP:SystemConnected</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -467,10 +467,10 @@
     <pv_name>ca://UNH:GEN:MW:SUP:RFPermissive</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -503,10 +503,10 @@
     <pv_name>ca://UNH:GEN:MW:SUP:Simulation</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -548,10 +548,10 @@
     <pv_name>ca://UNH:GEN:MW:SUP:RFActual</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
     <visible>false</visible>
     <rules>
@@ -1017,10 +1017,10 @@
     <pv_name>ca://UNH:GEN:MW:PS:COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -1053,10 +1053,10 @@
     <pv_name>ca://UNH:GEN:MW:PS:OUTPUT_RBV</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -1312,10 +1312,10 @@
     <pv_name>ca://UNH:GEN:MW:SRC:MW_Connected</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -1348,10 +1348,10 @@
     <pv_name>ca://UNH:GEN:MW:SRC:MW_Lock</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -1510,10 +1510,10 @@
     <pv_name>ca://UNH:GEN:MW:SRC:MW_RF_RBV</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
     <visible>false</visible>
     <rules>
@@ -1545,10 +1545,10 @@
     <pv_name>ca://UNH:GEN:MW:SRC:MW_Simulation</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="action_button" version="3.0.0">
@@ -1630,10 +1630,10 @@
     <pv_name>ca://UNH:GEN:MW:ROBOT:COMM_STATUS</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -1657,10 +1657,10 @@
     <pv_name>ca://UNH:GEN:MW:ROBOT:SIMULATION</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -1771,10 +1771,10 @@
     <pv_name>ca://UNH:GEN:MW:ROBOT:X_REFERENCED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -1798,10 +1798,10 @@
     <pv_name>ca://UNH:GEN:MW:ROBOT:Y_REFERENCED</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -1825,10 +1825,10 @@
     <pv_name>ca://UNH:GEN:MW:ROBOT:X_BUSY</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -1852,10 +1852,10 @@
     <pv_name>ca://UNH:GEN:MW:ROBOT:Y_BUSY</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -2151,4 +2151,5 @@
     <text>Set target material</text>
     <tooltip>Opens Cryo Safety, where the target material and dopant are chosen (the Magic values need them)</tooltip>
   </widget>
+  <widget type="embedded" version="2.0.0"><name>Insert_Picture</name><file>genesis_insert_picture.bob</file><x>1190</x><y>8</y><width>290</width><height>705</height><resize>1</resize><transparent>true</transparent><tooltip>Where each thermometer sits: its box has its trace's colour</tooltip></widget>
 </display>

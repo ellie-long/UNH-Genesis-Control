@@ -116,10 +116,10 @@
     <pv_name>ca://$(M)_control</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -176,10 +176,10 @@
     <pv_name>ca://$(P):COMM</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -212,10 +212,10 @@
     <pv_name>ca://$(P):OUTPUT_RBV</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">

@@ -661,6 +661,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:MAG:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="label" version="2.0.0">
     <name>FieldCommL</name>
@@ -685,6 +691,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:FIELD:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="rectangle" version="2.0.0">
     <name>Cryostat_Card</name>
@@ -1492,10 +1504,10 @@
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:SAFE:CB_Permit</pv_name>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -1539,10 +1551,10 @@
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:SAFE:Vac_Permit</pv_name>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -1586,10 +1598,10 @@
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:SAFE:Data_Permit</pv_name>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
@@ -1633,10 +1645,10 @@
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:SAFE:Safe_Permit</pv_name>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">

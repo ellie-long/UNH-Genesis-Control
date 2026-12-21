@@ -601,9 +601,10 @@ def test_trends_have_the_daq_windows_and_log_pressures():
         for a in w.iter("y_axis"):
             if a.findtext("log_scale") == "true" and a.findtext("autoscale") == "true":
                 assert safe, w.findtext("name")
-    # Elena Long (2026-10-24): Pressures on a fixed 1-1000 Torr log scale
+    # Elena Long (2026-10-24): Pressures on a 1-1000 Torr log scale, autoscaled
+    # by default since Ells's request of 2026-12-21
     (p_axis,) = charts["Trend_FridgePressures"].iter("y_axis")
-    assert (p_axis.findtext("log_scale"), p_axis.findtext("autoscale")) == ("true", "false")
+    assert (p_axis.findtext("log_scale"), p_axis.findtext("autoscale")) == ("true", "true")
     assert (float(p_axis.findtext("minimum")), float(p_axis.findtext("maximum"))) == (1.0, 1000.0)
 
 
@@ -627,8 +628,9 @@ def test_fits_one_maximized_phoebus_window_at_100_percent(tmp_path):
     for el in root.iter("widget"):                # nothing outside the canvas
         x, y = int(el.findtext("x")), int(el.findtext("y"))
         assert x + int(el.findtext("width")) <= w and y + int(el.findtext("height")) <= h, el.findtext("name")
-    # no global zoom: Sim Control and the other screens open at 100 %
-    assert "default_zoom_factor" not in phoebus.write_ini(tmp_path, [6116]).read_text()
+    # every display opens at 125 % (Ells, 2026-12-21), the simulation as the DAQ
+    assert "org.csstudio.display.builder.runtime/default_zoom_factor=125" in \
+        phoebus.write_ini(tmp_path, [6116]).read_text().splitlines()
 
 
 def test_nmr_card_numbers_column_beside_stacked_plots():
@@ -725,14 +727,15 @@ def test_thermometer_numbers_are_12pt_and_centred():
 
 def test_fridge_thermometry_shows_the_vapour_pressure_temperature():
     """Elena Long (2026-12-10): the vapour-pressure temperature on the fridge
-    thermometry plot, black and drawn last, from the trend history (the
-    readout's Hi/Lo rule, back-filled from the archive)."""
+    thermometry plot, drawn last, from the trend history (the readout's Hi/Lo
+    rule, back-filled from the archive); electric violet since 2026-12-21 (Ells:
+    a colour of its own, as Phoebus draws no dotted trace)."""
     plot = _by_name()["Trend_FridgeThermometry"]
     traces = list(plot.iter("trace"))
     assert traces[-1].findtext("y_pv") == "ca://UNH:GEN:HIST:FRIDGE:VapT"
     c = traces[-1].find("color/color")
-    assert (c.get("red"), c.get("green"), c.get("blue")) == ("0", "0", "0")
-    # the title is just "Thermometry" (Ells, 2026-12-16); the black trace's own
+    assert (c.get("red"), c.get("green"), c.get("blue")) == ("150", "0", "255")
+    # the title is just "Thermometry" (Ells, 2026-12-16); the violet trace's own
     # name says what it is
     assert plot.findtext("title") == "Thermometry"
     assert "vapor" in traces[-1].findtext("name").lower()
@@ -914,7 +917,8 @@ def test_large_view_is_current_read_only_served_and_fits(view):
     # history (no instrument), test_flows_view_shows_the_boil_off_heat
     actions = [(a.get("type"), a.findtext("pv_name"), a.findtext("value")) for a in root.iter("action")]
     assert actions == ([("write_pv", "ca://UNH:GEN:HIST:FLOW:Roots_mW_SET_BASE", "1")] if view == "Flows" else [])
-    types = {"rectangle", "label", "textupdate", "xyplot"} | ({"action_button"} if view == "Flows" else set())
+    types = ({"rectangle", "label", "textupdate", "xyplot"} | ({"action_button"} if view == "Flows" else set())
+             | ({"embedded"} if view in gen.PICTURE_VIEWS else set()))     # the insert picture
     assert {w.get("type") for w in root.iter("widget")} <= types
     # fits a maximized Phoebus window at 100 % (as the Panopticon), nothing outside the canvas
     w, h = int(root.findtext("width")), int(root.findtext("height"))

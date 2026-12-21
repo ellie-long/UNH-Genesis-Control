@@ -115,10 +115,10 @@
     <pv_name>ca://$(P):MW_Connected</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -142,10 +142,10 @@
     <pv_name>ca://$(P):MW_Lock</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -169,10 +169,10 @@
     <pv_name>ca://$(P):MW_Simulation</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -196,10 +196,10 @@
     <pv_name>ca://$(P):MW_TestMode</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="200" green="50" blue="50" />
+      <color red="213" green="94" blue="0" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="label" version="2.0.0">
@@ -223,10 +223,10 @@
     <pv_name>ca://$(P):MW_RF_RBV</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
     <visible>false</visible>
     <rules>
@@ -558,10 +558,10 @@
     <pv_name>ca://$(P):MW_SweepActive</pv_name>
     <bit>0</bit>
     <off_color>
-      <color red="150" green="155" blue="160" />
+      <color red="190" green="190" blue="190" />
     </off_color>
     <on_color>
-      <color red="30" green="160" blue="70" />
+      <color red="0" green="158" blue="115" />
     </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">

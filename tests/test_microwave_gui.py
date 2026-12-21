@@ -75,11 +75,13 @@ class MicrowaveGUI(unittest.TestCase):
                 parse(path)
 
     def test_main_uses_genesis_1180_layout(self):
+        """1180 px of controls, then the insert picture's column (Ells,
+        2026-12-21; tools/insert_picture_screens.py): 1488 px in all."""
         root = parse(MAIN)
 
         self.assertEqual(
             root.findtext("width"),
-            "1180",
+            "1488",
         )
 
         self.assertEqual(

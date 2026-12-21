@@ -31,7 +31,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F1_TI</name>
       <axis>0</axis>
-      <color><red>0</red><green>0</green><blue>255</blue></color>
+      <color><red>140</red><green>205</green><blue>240</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -47,7 +47,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F2_TI</name>
       <axis>0</axis>
-      <color><red>200</red><green>0</green><blue>0</blue></color>
+      <color><red>70</red><green>160</green><blue>225</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -63,7 +63,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F3_TI</name>
       <axis>0</axis>
-      <color><red>0</red><green>140</green><blue>0</blue></color>
+      <color><red>20</red><green>110</green><blue>190</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -79,7 +79,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F4_TI</name>
       <axis>0</axis>
-      <color><red>160</red><green>0</green><blue>160</blue></color>
+      <color><red>15</red><green>60</green><blue>130</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -95,7 +95,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F5_TI</name>
       <axis>0</axis>
-      <color><red>200</red><green>120</green><blue>0</blue></color>
+      <color><red>225</red><green>150</green><blue>200</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -111,7 +111,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F6_TI</name>
       <axis>0</axis>
-      <color><red>0</red><green>150</green><blue>160</blue></color>
+      <color><red>190</red><green>95</green><blue>160</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -127,7 +127,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F7_TI</name>
       <axis>0</axis>
-      <color><red>0</red><green>0</green><blue>255</blue></color>
+      <color><red>100</red><green>20</green><blue>85</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -143,7 +143,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F8_TI</name>
       <axis>0</axis>
-      <color><red>200</red><green>0</green><blue>0</blue></color>
+      <color><red>145</red><green>50</green><blue>120</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -159,7 +159,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F9_TI</name>
       <axis>0</axis>
-      <color><red>0</red><green>140</green><blue>0</blue></color>
+      <color><red>235</red><green>200</green><blue>40</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -175,7 +175,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F10_TI</name>
       <axis>0</axis>
-      <color><red>160</red><green>0</green><blue>160</blue></color>
+      <color><red>175</red><green>140</green><blue>0</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -191,7 +191,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:FRIDGE:F11_TI</name>
       <axis>0</axis>
-      <color><red>200</red><green>120</green><blue>0</blue></color>
+      <color><red>110</red><green>85</green><blue>0</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>

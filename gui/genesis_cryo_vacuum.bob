@@ -139,6 +139,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:CELL:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Vac0COMM</name>
@@ -213,6 +219,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:VAC:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Vac1COMM</name>
@@ -287,6 +299,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:VAC:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Vac2COMM</name>
@@ -361,6 +379,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:ION:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>Vac3COMM</name>
@@ -697,6 +721,12 @@
     <width>22</width>
     <height>22</height>
     <pv_name>ca://UNH:GEN:CRYO:ION:PUMP:COMM</pv_name>
+    <off_color>
+      <color red="213" green="94" blue="0" />
+    </off_color>
+    <on_color>
+      <color red="0" green="158" blue="115" />
+    </on_color>
   </widget>
   <widget type="textupdate" version="2.0.0">
     <name>PumpCartCOMM</name>

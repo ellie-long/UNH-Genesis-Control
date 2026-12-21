@@ -17,6 +17,9 @@ import re
 import shutil
 import xml.etree.ElementTree as ET
 
+# the Data Browser trends' colour-blind-safe trace colours (Elena Long, 2026-12-21)
+from trend_colours import recolour as recolour_trend
+
 
 ROOT = Path(__file__).resolve().parents[1]
 GUI = ROOT / "gui"
@@ -57,6 +60,11 @@ WHITE = (255, 255, 255)
 TEXT = (28, 38, 48)
 MUTED = (85, 96, 108)
 WARNING = (255, 245, 220)
+# Status colours, colour-blind safe (Elena Long, 2026-12-21; the same as
+# tools/make_panopticon.py): OK / on a blue-leaning green, alarm vermillion,
+# never red against green, which a red/green colour-blind eye cannot tell apart.
+STATUS_OK = (0, 158, 115)
+ALARM = (213, 94, 0)
 
 
 def col(rgb):
@@ -163,13 +171,19 @@ def textupdate(
   </widget>"""
 
 
-def led(name, x, y, pv, size=22):
+def led(name, x, y, pv, size=22, on=STATUS_OK, off=ALARM):
+    """An LED with its colours written out (Elena Long, 2026-12-21): every
+    Cryo LED is a connection or a permit, so off is a fault, vermillion; on is
+    the OK blue-green.  Phoebus's own default off colour is a dark green, which
+    a red/green colour-blind eye cannot tell from on."""
     return f"""
   <widget type="led" version="2.0.0">
     <name>{escape(name)}</name>
     <x>{x}</x><y>{y}</y>
     <width>{size}</width><height>{size}</height>
     <pv_name>ca://{escape(pv)}</pv_name>
+    <off_color>{col(off)}</off_color>
+    <on_color>{col(on)}</on_color>
   </widget>"""
 
 
@@ -648,6 +662,10 @@ for source_name, output_name in PORTED.items():
             prefix,
             title,
         )
+    else:
+        # Farooq's trends draw red and green traces together; give them
+        # the colour-blind-safe colours (tools/trend_colours.py)
+        text = recolour_trend(text)
 
     (GUI / output_name).write_text(
         text,
@@ -1385,7 +1403,7 @@ if source_pressure_plot.is_file():
     )
 
     (GUI / "genesis_cryo_vacuum.plt").write_text(
-        text,
+        recolour_trend(text),
         encoding="utf-8",
     )
 else:
@@ -2550,7 +2568,8 @@ print(
 # Corrections found during final physical GUI acceptance:
 #   1. Imported *_Conn bool records must render their enum text.
 #   2. Remove legacy "< all instruments" navigation.
-#   3. Overview permit LEDs explicitly use red=blocked, green=permit.
+#   3. Overview permit LEDs explicitly use alarm vermillion=blocked,
+#      OK blue-green=permit (colour-blind safe; red and green until 2026-12-21).
 #   4. Compact SYSTEM STATUS values so alarm borders do not collide.
 #   5. Archive_Enable renders its Boolean state as text.
 import xml.etree.ElementTree as _ET
@@ -2671,8 +2690,9 @@ for _bob in sorted(
                 )
 
         # Permit semantics:
-        # false/0 = withheld/blocked = red
-        # true/1  = permit granted   = green
+        # false/0 = withheld/blocked = alarm vermillion
+        # true/1  = permit granted   = OK blue-green
+        # (colour-blind safe, Elena Long, 2026-12-21; were red and green)
         for _idx in range(4):
             _widget = _widgets.get(
                 f"Permit{_idx}LED"
@@ -2682,12 +2702,12 @@ for _bob in sorted(
                 _set_led_color(
                     _widget,
                     "off_color",
-                    (200, 50, 50),
+                    ALARM,
                 )
                 _set_led_color(
                     _widget,
                     "on_color",
-                    (30, 160, 70),
+                    STATUS_OK,
                 )
 
     _ET.indent(

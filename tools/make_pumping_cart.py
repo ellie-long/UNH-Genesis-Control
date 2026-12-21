@@ -28,7 +28,7 @@ pan = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pan)
 
 CART = "UNH:GEN:CRYO:ION:PUMP"
-CART_COLOUR = (0, 120, 140)
+CART_COLOUR = pan.OKABE_ITO["blue"]       # Okabe-Ito, as every Genesis trace (Elena Long, 2026-12-21)
 
 
 def build() -> str:

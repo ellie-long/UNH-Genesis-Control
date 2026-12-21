@@ -1,0 +1,77 @@
+# Genesis named colours for Phoebus: colour-blind safe (Elena Long, 2026-12-21)
+#
+# A shift worker is red/green colour-blind.  Phoebus's own named colours draw
+# OK in bright green and MAJOR in red, and an LED's default "off" is a dark
+# green, none of which that eye tells apart.  This file replaces Phoebus's
+# built-in examples/color.def: every Genesis settings file
+# (configs/phoebus/*.ini, and the simulator's phoebus_replay.ini) names it in
+#
+#   org.csstudio.display.builder.model/color_files=configs/phoebus/genesis_colors.def
+#
+# The path is relative to Phoebus's working directory, the repository root,
+# where start_cooldown/start.sh, scripts/cryo_physical.sh and
+# scripts/start_ssrf_physical.sh start it (the simulator writes the absolute
+# path).  If Phoebus cannot find the file it logs "Cannot load colors from"
+# and keeps its own built-in colours; the screens still work.
+#
+# What these names change (checked against Phoebus 5.0.5's own classes,
+# 2026-12-21):
+#   * OK, MINOR, MAJOR, INVALID, DISCONNECTED: the alarm borders round
+#     alarm-sensitive widgets (MINOR yellow, MAJOR vermillion);
+#   * On, Off: the on and off colours of any LED that does not set its own
+#     (every Genesis screen now sets its own; these are for any that do not);
+#   * any colour a .bob file names (<color name="OK" .../>): Phoebus takes
+#     the colour from here, not the numbers in the file.
+# Colours written in a .bob as plain numbers are not changed by this file.
+#
+# This file must define every name Phoebus predefines (it replaces the
+# built-in file, it does not add to it), so the rest of Phoebus's defaults
+# are copied below unchanged.
+#
+# Format:
+#   NameOfColor = red, green, blue [, alpha ] | PreviouslyDefinedNameOfColor | alias(PreviouslyDefinedNameOfColor)
+
+# ------- Alarm colours: Ells's colour-blind-safe scheme ----------------
+# OK the blue-leaning green (was 0, 255, 0)
+OK = 0, 158, 115
+# warning yellow (was orange 255, 128, 0)
+MINOR = 240, 190, 0
+# alarm vermillion (was red 255, 0, 0)
+MAJOR = 213, 94, 0
+# Phoebus's magenta, unchanged: it is far from all of the above, colour-blind
+# or not, and the runbooks call disconnected / invalid widgets magenta
+INVALID = 255, 0, 255
+DISCONNECTED = 200, 0, 200, 200
+
+# Default color for text
+Text=0,0,0
+
+# Default color for 'active' text that's being edited
+ActiveText=255, 255, 0
+
+# Display background
+Background = 255, 255, 255
+
+# .. for widgets that read/write a value
+Read_Background = 240, 240, 240
+Write_Background = 128, 255, 255
+
+# .. for buttons
+Button_Background = 210, 210, 210
+
+# ------- Phoebus's further examples, unchanged ----------------
+Header_Background=77,77,77
+Header_ForeGround=255,255,255
+
+# STOP looks like a MAJOR alarm, for 'STOP' type of buttons
+STOP = MAJOR
+
+# Attention looks like a MINOR alarm
+Attention = 255,160,0
+
+# ------- LED on / off ----------------
+# On: the OK blue-green.  Off: a light grey (was a dark green, 60, 100, 60,
+# which a red/green colour-blind eye cannot tell from on).  Light, not mid
+# grey: to a deuteranope the OK green itself looks a mid grey.
+On = OK
+Off = 190, 190, 190

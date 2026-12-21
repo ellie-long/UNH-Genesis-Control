@@ -502,6 +502,39 @@ named in each item. Numbers are stable: answered items move to *Settled*.
       validity. Full list and checkboxes: `docs/archiving/ARCHIVE_2_COVERAGE_GAPS.md`.
       Which should be added to `archive_2/<subsystem>/pvs.yaml`?
 
+**Colour-blind-safe screens (raised 2026-12-21)**
+- [ ] 114. **LEDs that used Phoebus's default colours now say what off
+      means.** Every LED now has its colours written out (Phoebus's default
+      "off" was a dark green). Where off is a fault, as on the hand-made
+      screens, off is now the alarm vermillion: the connection (COMM) LEDs on
+      the Cryo main, Diagnostics and Vacuum screens and the magnet supply's;
+      the permits (Panopticon's Safety, the magnet's PERMIT); the Panopticon's
+      Fitter / Publisher / Calibrated (as on the NMR fitter screen) and RF
+      permissive (as on the Microwave screen). The magnet's QUENCH LED is
+      vermillion when ON (it was green). Every other LED is grey when off.
+      Is that what you want for each?
+- [ ] 115. **LED off grey is lighter than suggested:** (190, 190, 190), not
+      (150, 150, 150). To a deuteranope the OK blue-green looks a mid grey
+      (simulated colour difference ~11 against grey 150, ~23 against grey
+      190), so a light off grey stays clearly different from on. OK?
+- [ ] 116. **The 16.5" magnet-top line** (level bar and insert drawing) is
+      now a dark neutral grey, not amber: amber and the 20" alarm line's
+      vermillion look alike to a red/green colour-blind eye. Is the magnet
+      top a reference line (grey, as now) or a warning (then a yellow line,
+      which needs a dark outline to show on the light-blue dewar)?
+- [ ] 117. **Polarization trace colours:** P area blue (was green), P fit
+      black (was grey: a grey P fit and the purple Q fit look alike to a
+      deuteranope), Q fit purple, Q eq orange; the title says so. OK?
+- [ ] 118. **Phoebus colour file from other folders:** the settings files name
+      `configs/phoebus/genesis_colors.def` relative to Phoebus's working folder.
+      `start_cooldown/start.sh`, `scripts/cryo_physical.sh` and
+      `scripts/start_ssrf_physical.sh` start Phoebus from the repository root,
+      but `scripts/start_*_phoebus.sh` run by hand start it from wherever they
+      are run. From elsewhere Phoebus keeps its own colours (only the alarm
+      borders: every Genesis LED now sets its own colours). Should
+      `scripts/start_phoebus_instance.sh` start Phoebus from the repository
+      root?
+
 **Sim decisions**
 - [ ] 31. Review the logbook UCA timeline's 18 ambiguous entries. They are
       listed, with the logbook text, in the private file

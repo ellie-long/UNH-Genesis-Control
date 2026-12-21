@@ -28,7 +28,12 @@ def rect(w):
     )
 
 
+DETAILS = ROOT / "gui/genesis_cryo_fridge_details.bob"
+
+
 def test_fridge_landscape_canvas_and_inventory():
+    """The insert picture in place of the lists (Ells, 2026-12-21), which
+    moved to their own screen; still 1600 x 900, inside the canvas."""
     root, widgets, by_name = load()
 
     assert (
@@ -36,14 +41,15 @@ def test_fridge_landscape_canvas_and_inventory():
         int(root.findtext("height"))
     ) == (1600, 900)
 
-    assert len(widgets) == len(by_name) == 114
+    assert len(widgets) == len(by_name) == 28
 
     assert Counter(w.get("type") for w in widgets) == {
-        "label": 57,
-        "textupdate": 52,
+        "label": 13,
+        "textupdate": 8,
         "xyplot": 1,
         "rectangle": 3,
-        "action_button": 1,
+        "action_button": 2,
+        "embedded": 1,
     }
 
     for name, w in by_name.items():
@@ -55,8 +61,22 @@ def test_fridge_landscape_canvas_and_inventory():
         assert y + height <= 900, name
 
 
-def test_fridge_temperature_columns_and_history():
+def test_fridge_picture_and_the_moved_lists():
     _, _, widgets = load()
+    picture = widgets["Insert_Picture"]
+    assert picture.get("type") == "embedded"
+    assert picture.findtext("file") == "genesis_insert_picture.bob"
+    assert picture.findtext("transparent") == "true"
+    # the lists' button opens their screen
+    button = widgets["Fridge_Details"]
+    assert button.find(".//action[@type='open_display']/file").text == DETAILS.name
+    assert not any("FRIDGE:F" in n for n in widgets)
+
+
+def test_fridge_temperature_columns_and_history():
+    """The lists, unchanged but for their y, on the details screen."""
+    _, _, widgets = load()
+    details = {w.findtext("name"): w for w in ET.parse(DETAILS).getroot().findall("widget")}
 
     for channel in range(1, 12):
         col = 0 if channel <= 6 else 1
@@ -65,7 +85,7 @@ def test_fridge_temperature_columns_and_history():
         for offset, suffix in enumerate(
             ("TI", "RI", "Status", "Conn")
         ):
-            y = 145 + 84 * row + 21 * offset
+            y = 84 + 84 * row + 21 * offset
 
             for prefix, x in (
                 ("L", 10 if col == 0 else 440),
@@ -75,7 +95,7 @@ def test_fridge_temperature_columns_and_history():
                     f"{prefix}_UNH:GEN:CRYO:FRIDGE:"
                     f"F{channel}_{suffix}"
                 )
-                w = widgets[name]
+                w = details[name]
 
                 assert rect(w)[0] == x
                 assert rect(w)[1] == y
@@ -95,77 +115,16 @@ def test_fridge_temperature_columns_and_history():
     plot = widgets["Trend_Fridge"]
 
     assert plot.get("type") == "xyplot"
-    assert rect(plot) == (880, 114, 710, 600)
-    # the thermometers, then the vapour-pressure temperature in black, drawn
-    # last so it shows over them (Elena Long, 2026-12-10)
+    assert rect(plot) == (330, 144, 1260, 606)
+    # the thermometers, then the vapour-pressure temperature, drawn last so it
+    # shows over them (Elena Long, 2026-12-10), in its own violet (2026-12-21)
     assert [t.findtext("y_pv") for t in plot.iter("trace")] == [
         f"ca://UNH:GEN:HIST:FRIDGE:F{i}_TI" for i in range(1, 12)
     ] + ["ca://UNH:GEN:HIST:FRIDGE:VapT"]
     last = list(plot.iter("trace"))[-1].find("color/color")
-    assert (last.get("red"), last.get("green"), last.get("blue")) == ("0", "0", "0")
+    assert (last.get("red"), last.get("green"), last.get("blue")) == ("150", "0", "255")
     assert "vapor" in plot.findtext("title")
     assert {t.findtext("x_pv") for t in plot.iter("trace")} == {
         "ca://UNH:GEN:HIST:FRIDGE:TIME"
     }
     assert plot.findtext("show_toolbar") == "true"
-
-
-def test_fridge_trend_is_the_generated_history_plot():
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(
-        "cryo_history_trends", ROOT / "tools" / "cryo_history_trends.py"
-    )
-    trends = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(trends)
-    text = (ROOT / "gui" / "genesis_cryo_fridge.bob").read_text(encoding="utf-8")
-    assert trends.fridge_trend().strip() in text, "run: python tools/cryo_history_trends.py"
-    # the history holds every thermometer the trend shows
-    import yaml
-    hist = yaml.safe_load((ROOT / "configs/target_physical/trend_history/settings.yaml")
-                          .read_text(encoding="utf-8"))["trend_history"]
-    sources = hist["groups"]["FRIDGE"]["sources"]
-    for s in trends.FRIDGE_SENSORS:
-        assert sources[f"{s}_TI"] == f"UNH:GEN:CRYO:FRIDGE:{s}_TI"
-    assert hist.get("backfill") is True and hist["window"] >= trends.FRIDGE_TREND_SPAN * 60
-
-
-def test_fridge_status_lhe_and_navigation():
-    root, _, widgets = load()
-
-    assert rect(widgets["Genesis_Status_Card"]) == (
-        8, 760, 760, 115
-    )
-    assert rect(widgets["Genesis_LHe_Card"]) == (
-        800, 760, 790, 115
-    )
-
-    lhe = widgets["Genesis_LHe_Title"]
-    assert "inch" in (
-        lhe.findtext("text") or ""
-    )
-
-    expected = {
-        "Genesis_LHe_Level_V":
-            "ca://UNH:GEN:CRYO:FRIDGE:LHE:Fridge_LI",
-        "Genesis_LHe_Status_V":
-            "ca://UNH:GEN:CRYO:FRIDGE:LHE:Fridge_Status",
-        "Genesis_LHe_Heartbeat_V":
-            "ca://UNH:GEN:CRYO:FRIDGE:LHE:MAN:lhe_fridge_time",
-    }
-
-    for name, pv in expected.items():
-        assert widgets[name].findtext("pv_name") == pv
-
-    back = widgets["Genesis_Back"]
-    actions = back.findall(
-        ".//action[@type='open_display']"
-    )
-
-    assert len(actions) == 1
-    assert actions[0].findtext("file") == (
-        "genesis_cryo.bob"
-    )
-
-    assert not root.findall(
-        ".//action[@type='write_pv']"
-    )

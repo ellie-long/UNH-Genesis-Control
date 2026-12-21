@@ -25,7 +25,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "gui" / "genesis_magnet.bob"
-W, H = 1400, 860
+#: the insert picture (make_panopticon.insert_embed) in a column right of the
+#: cards (Ells, 2026-12-21): the magnet's LHe level and M1-M5 where they sit.
+#: The screen widens from 1400 to 1708 px for it, so at Phoebus's 125 % default
+#: zoom it scrolls sideways a little on a 1920 px monitor.
+PICTURE_X, PICTURE_Y, PICTURE_W = 1404, 120, 296
+W, H = PICTURE_X + PICTURE_W + 8, 860
 
 _spec = importlib.util.spec_from_file_location("make_panopticon", Path(__file__).with_name("make_panopticon.py"))
 pan = importlib.util.module_from_spec(_spec)
@@ -33,11 +38,14 @@ _spec.loader.exec_module(pan)
 
 MAG = "UNH:GEN:MAG"
 CRYO = "UNH:GEN:CRYO"
-RED = (200, 30, 30)
-RED_LIGHT = (245, 205, 205)
+# Colour-blind-safe (Elena Long, 2026-12-21): the alarm vermillion and the
+# OK blue-green of tools/make_panopticon.py, and pale tints of them, in place
+# of red and green, which a red/green colour-blind eye cannot tell apart
+RED = pan.ALARM
+RED_LIGHT = (246, 214, 191)        # a tint of the alarm vermillion (was a light red)
 AMBER_LIGHT = (255, 235, 200)
 BLUE_LIGHT = (205, 225, 250)
-GREEN_LIGHT = (215, 240, 215)
+GREEN_LIGHT = (191, 231, 220)      # a tint of the OK blue-green (was a light green)
 
 
 # ------------------------------------------------------------------ control widgets
@@ -111,7 +119,7 @@ def header():
          pan.label("AMI magnet power supply.  Moves away from 0 A need the cryogenics (permit "
                    "below); TO ZERO always works.", 15, 26, 660, 16, 9, False, pan.WHITE)]
     w.append(pan.label("Supply", 700, 4, 60, 16, 9, False, pan.WHITE))
-    w.append(pan.led(f"{MAG}:COMM", 700, 21, 18))
+    w.append(pan.led(f"{MAG}:COMM", 700, 21, 18, off=pan.ALARM))       # off: no supply comms
     w.append(pan.update(f"{MAG}:COMM", 722, 19, 110, 22, 10, True))
     w.append(pan.label("Writes", 840, 4, 60, 16, 9, False, pan.WHITE))
     w.append(pan.update(f"{MAG}:WRITE_ENABLED", 840, 19, 130, 22, 10, True, name="WriteEnabled"))
@@ -136,7 +144,8 @@ def magnet_card():
     w.append(pan.update(f"{MAG}:FIELD_SLOPE", 170, 204, 120, 18, 9, False, prec=7))
     w.append(pan.update(f"{MAG}:FIELD_OFFSET", 296, 204, 140, 18, 9, False, prec=8))
     w.append(pan.label("Quench", 18, 232, 60, 16, 9, False, pan.MUTED))
-    w.append(pan.led(f"{MAG}:QUENCH", 18, 250, 20))
+    # a quench is an alarm: vermillion when on, not the OK colour (Elena Long, 2026-12-21)
+    w.append(pan.led(f"{MAG}:QUENCH", 18, 250, 20, on=pan.ALARM))
     w.append(pan.update(f"{MAG}:SYSTEM", 44, 248, 200, 24, 11, True, name="System"))
     w.append(fld("Trip current", f"{MAG}:TRIP_CURRENT", 250, 232, 90, 10, prec=3, bold=False))
     w.append(fld("Fringe (LS455)", f"{MAG}:FRINGE_FIELD_G", 346, 232, 94, 10, prec=2, bold=False))
@@ -259,11 +268,12 @@ def permit_card():
     x, y = 456, 562
     w = [pan.card("Cryogenics permit", x, y, 460, 290, "Permit")]
     w.append(pan.label("Ramps away from 0 A allowed", 466, 594, 240, 15, 9, False, pan.MUTED))
-    w.append(pan.led(f"{MAG}:PERMIT", 466, 612, 22))
+    w.append(pan.led(f"{MAG}:PERMIT", 466, 612, 22, off=pan.ALARM))     # off: permit withheld
     w.append(pan.update(f"{MAG}:PERMIT", 494, 610, 140, 26, 12, True, name="PermitState"))
     # Ells (2026-12-14): Expert bypasses every cryogenics interlock; say so in amber
+    # (the warning yellow since 2026-12-21, Elena Long)
     expert = pan.label("EXPERT: cryo interlocks bypassed", 640, 610, 266, 26, 10, True, (0, 0, 0),
-                       bg=(255, 190, 60), align=1, name="ExpertBypass")
+                       bg=pan.WARNING, align=1, name="ExpertBypass")
     rule = (f'<rules><rule name="Expert on" prop_id="visible" out_exp="false">'
             f'<exp bool_exp="pv0 == 1"><value>true</value></exp>'
             f"<pv_name>ca://{MAG}:EXPERT</pv_name></rule></rules>")
@@ -301,13 +311,13 @@ def outage_and_trend():
                        "the IOC is gone too.", 934, 160, 448, 36, 9, False, pan.MUTED, wrap=True))
     w.append(pan.card("Field trend and fringe calibration", x, 208, 468, 644, "Trend"))
     w.append(pan.history_plot("MagnetField", "Magnet field (T)", 932, 238, 452, 300, "MAGNET",
-                              [("Field", "FIELD", pan.NAVY, 0)], [("T", False, 0, 7)], TREND_SPAN_MIN))
+                              [("Field", "FIELD", pan.OKABE_ITO["blue"], 0)], [("T", False, 0, 7)], TREND_SPAN_MIN))
     w.extend(fringe_calibration(932, 544))
     return w
 
 
-#: the fringe chart's saved points (the live reading is red)
-FRINGE_BLUE = (0, 110, 210)
+#: the fringe chart's saved points (the live reading is vermillion)
+FRINGE_BLUE = pan.OKABE_ITO["blue"]
 
 
 def fringe_plot(x, y, w, h):
@@ -333,9 +343,12 @@ def fringe_plot(x, y, w, h):
     # Elena Long (2026-12-09): the saved points in blue, the live reading
     # (the same field and fringe a saved point takes) in red, the same size;
     # later traces draw on top, so it is last, over the points and the fit.
+    # Okabe-Ito colours (Elena Long, 2026-12-21): the live reading vermillion,
+    # the fit black, as an orange fit and a vermillion point look alike to a
+    # red/green colour-blind eye.
     traces = (trace("Points", f"ca://{MAG}:CAL_FIELD", f"ca://{MAG}:CAL_FRINGE", FRINGE_BLUE, 0, 2, 4)
-              + trace("Fit", f"ca://{MAG}:CAL_LINE_FIELD", f"ca://{MAG}:CAL_LINE_FRINGE", (230, 110, 0), 1, 0, 1)
-              + trace("Now", now("FIELD"), now("FRINGE_FIELD_G"), pan.RED, 0, 2, 4))
+              + trace("Fit", f"ca://{MAG}:CAL_LINE_FIELD", f"ca://{MAG}:CAL_LINE_FRINGE", pan.OKABE_ITO["black"], 1, 0, 1)
+              + trace("Now", now("FIELD"), now("FRINGE_FIELD_G"), pan.OKABE_ITO["vermillion"], 0, 2, 4))
     return (f'<widget type="xyplot" version="3.0.0"><name>FringeCalibrationPlot</name>'
             f"<x>{x}</x><y>{y}</y><width>{w}</width><height>{h}</height>"
             f"<title>Fringe field vs magnet field</title>"
@@ -371,6 +384,7 @@ def build() -> str:
     for part in (header, magnet_card, supply_card, settings_card, ramp_card, heater_card,
                  permit_card, outage_and_trend):
         w.extend(part())
+    w.append(pan.insert_embed(PICTURE_X, PICTURE_Y, PICTURE_W))
     body = "\n  ".join(w)
     return (f'<?xml version="1.0" encoding="UTF-8"?>\n'
             f"<!-- Generated by tools/make_magnet_screen.py: edit the generator, not this file. -->\n"

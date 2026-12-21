@@ -31,7 +31,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:MAG:M1_TI</name>
       <axis>0</axis>
-      <color><red>0</red><green>0</green><blue>255</blue></color>
+      <color><red>237</red><green>169</green><blue>45</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -47,7 +47,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:MAG:M2_TI</name>
       <axis>0</axis>
-      <color><red>200</red><green>0</green><blue>0</blue></color>
+      <color><red>215</red><green>136</green><blue>17</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -63,7 +63,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:MAG:M3_TI</name>
       <axis>0</axis>
-      <color><red>0</red><green>140</green><blue>0</blue></color>
+      <color><red>190</red><green>105</green><blue>0</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -79,7 +79,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:MAG:M4_TI</name>
       <axis>0</axis>
-      <color><red>160</red><green>0</green><blue>160</blue></color>
+      <color><red>162</red><green>76</green><blue>0</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -95,7 +95,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:MAG:M5_TI</name>
       <axis>0</axis>
-      <color><red>200</red><green>120</green><blue>0</blue></color>
+      <color><red>132</red><green>49</green><blue>0</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -111,7 +111,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:MAG:T1_TI</name>
       <axis>0</axis>
-      <color><red>30</red><green>100</green><blue>220</blue></color>
+      <color><red>160</red><green>160</green><blue>160</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>
@@ -127,7 +127,7 @@
       <visible>true</visible>
       <name>UNH:GEN:CRYO:MAG:T3_TI</name>
       <axis>0</axis>
-      <color><red>160</red><green>80</green><blue>80</blue></color>
+      <color><red>95</red><green>95</green><blue>95</blue></color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
       <line_style>SOLID</line_style>

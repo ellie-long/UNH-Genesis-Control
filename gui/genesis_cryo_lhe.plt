@@ -36,8 +36,8 @@
       <axis>0</axis>
       <color>
         <red>0</red>
-        <green>0</green>
-        <blue>255</blue>
+        <green>114</green>
+        <blue>178</blue>
       </color>
       <trace_type>LINES_DIRECT</trace_type>
       <linewidth>2</linewidth>
@@ -55,8 +55,8 @@
       <name>UNH:GEN:CRYO:MAG:LHE:Magnet_LI</name>
       <axis>0</axis>
       <color>
-        <red>200</red>
-        <green>0</green>
+        <red>230</red>
+        <green>159</green>
         <blue>0</blue>
       </color>
       <trace_type>LINES_DIRECT</trace_type>

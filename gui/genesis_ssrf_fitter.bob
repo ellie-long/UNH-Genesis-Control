@@ -9,7 +9,7 @@
 
 
 
-  <width>1260</width>
+  <width>1538</width>
 
 
 
@@ -54,7 +54,7 @@
 
 
 
-    <width>1260</width>
+    <width>1538</width>
 
 
 
@@ -579,7 +579,7 @@
 
 
 
-      <color red="200" green="50" blue="50"/>
+      <color red="213" green="94" blue="0"/>
 
 
 
@@ -594,7 +594,7 @@
 
 
 
-      <color red="30" green="160" blue="70"/>
+      <color red="0" green="158" blue="115"/>
 
 
 
@@ -754,7 +754,7 @@
 
 
 
-      <color red="200" green="50" blue="50"/>
+      <color red="213" green="94" blue="0"/>
 
 
 
@@ -769,7 +769,7 @@
 
 
 
-      <color red="30" green="160" blue="70"/>
+      <color red="0" green="158" blue="115"/>
 
 
 
@@ -929,7 +929,7 @@
 
 
 
-      <color red="200" green="50" blue="50"/>
+      <color red="213" green="94" blue="0"/>
 
 
 
@@ -944,7 +944,7 @@
 
 
 
-      <color red="30" green="160" blue="70"/>
+      <color red="0" green="158" blue="115"/>
 
 
 
@@ -1104,7 +1104,7 @@
 
 
 
-      <color red="30" green="160" blue="70"/>
+      <color red="0" green="158" blue="115"/>
 
 
 
@@ -1119,7 +1119,7 @@
 
 
 
-      <color red="235" green="155" blue="35"/>
+      <color red="240" green="190" blue="0"/>
 
 
 
@@ -4574,7 +4574,7 @@ if len(valid) &gt;= 2:
 
 
 
-          <color red="0" green="53" blue="145"/>
+          <color red="0" green="114" blue="178"/>
 
 
 
@@ -4820,7 +4820,7 @@ if len(valid) &gt;= 2:
 
 
 
-          <color red="0" green="53" blue="145"/>
+          <color red="0" green="114" blue="178"/>
 
 
 
@@ -4875,7 +4875,7 @@ if len(valid) &gt;= 2:
 
 
 
-          <color red="200" green="50" blue="50"/>
+          <color red="213" green="94" blue="0"/>
 
 
 
@@ -5578,5 +5578,5 @@ if len(valid) &gt;= 2:
     </foreground_color>
     <transparent>true</transparent>
   </widget>
-
+  <widget type="embedded" version="2.0.0"><name>Insert_Picture</name><file>genesis_insert_picture.bob</file><x>1268</x><y>19</y><width>262</width><height>637</height><resize>1</resize><transparent>true</transparent><tooltip>Where each thermometer sits: its box has its trace's colour</tooltip></widget>
 </display>

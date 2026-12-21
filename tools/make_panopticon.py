@@ -88,9 +88,29 @@ CARD_HEADER = (220, 231, 243)
 WHITE = (255, 255, 255)
 TEXT = (28, 38, 48)
 MUTED = (85, 96, 108)
-RED = (200, 30, 30)
-AMBER = (225, 135, 0)
-GREEN_LIGHT = (220, 243, 222)
+
+# Colour-blind-safe colours (Elena Long, 2026-12-21).  A shift worker is
+# red/green colour-blind, so no Genesis screen tells two things apart by red
+# against green.  Status (LEDs, alarm lines, buttons), as Ells chose: OK / on
+# a blue-leaning green, alarm vermillion, warning yellow, off / inactive grey;
+# every status light keeps its text label.  The same four are the Phoebus
+# named alarm colours (configs/phoebus/genesis_colors.def).  The off grey is
+# lighter than Phoebus's: to a deuteranope the OK green looks a mid grey, and
+# a light grey "off" stays clearly different from it.
+STATUS_OK = (0, 158, 115)
+ALARM = (213, 94, 0)
+WARNING = (240, 190, 0)
+OFF = (190, 190, 190)
+#: Okabe & Ito's colour-blind-safe set, for every multi-trace plot that is not
+#: thermometry.  Yellow only on dark backgrounds or as a fill: it is too pale
+#: for a line on white.
+OKABE_ITO = {"black": (0, 0, 0), "orange": (230, 159, 0), "sky blue": (86, 180, 233),
+             "bluish green": (0, 158, 115), "yellow": (240, 228, 66), "blue": (0, 114, 178),
+             "vermillion": (213, 94, 0), "reddish purple": (204, 121, 167)}
+#: a reference line that is not a status: the magnet top on the level bar
+#: and in the insert drawing (was amber, too close to the alarm line's
+#: vermillion for a red/green colour-blind eye)
+REFERENCE = (64, 70, 80)
 # placeholders: instruments not read by Genesis yet
 GREY_FILL = (230, 230, 230)
 GREY_LINE = (165, 165, 165)
@@ -108,19 +128,47 @@ NOT_YET = "not in Genesis yet"
 #: Trace colour of every thermometer: its readout box in the insert drawing
 #: has the same colour.  T1 and T3 (target cup, served by the magnet LS224)
 #: are drawn with the fridge, where they sit.
+#:
+#: Colour-blind-safe shading (Ells's scheme, Elena Long, 2026-12-21): the
+#: fridge thermometers are split by where they sit into four colour families,
+#: none of them the magnet's oranges to browns.  Thirteen shades of one blue were
+#: too close to tell apart on the small plot (Ells and the shift's red/green
+#: colour-blind reader); four families of two to four shades each keep every
+#: pair at least about 12 colour-difference units (CIE76 dE) apart, normal
+#: vision or simulated deuteranopia / protanopia (Machado 2009).  Within a family
+#: the shade follows height in the insert, lighter higher, darker lower (the
+#: drawing's CARTOON_MARKERS; F8 sits above F7):
+#:   upper insert   F1 F2 F3 F4   blues
+#:   separator      F5 F6 F8 F7   purples
+#:   lower          F9 F10 F11    golds
+#:   target cup     T1 T3         greys
+#: Every family stays well clear of the violet vapour-pressure trace (VAPOR_RGB).
+#: Magnet, M1 (top) to M5, L* 74 down to 32, orange to brown.
+#: (tests/test_colourblind_palette.py checks the families, the order and the limits.)
+FRIDGE_FAMILIES = (
+    ("blue", ("F1", "F2", "F3", "F4")),
+    ("purple", ("F5", "F6", "F8", "F7")),
+    ("gold", ("F9", "F10", "F11")),
+    ("grey", ("T1", "T3")),
+)
 FRIDGE_T = {
-    "F1": (178, 34, 34), "F2": (230, 120, 0), "F3": (205, 170, 0), "F4": (0, 128, 0),
-    "F5": (0, 70, 200), "F6": (220, 0, 160), "F7": (120, 40, 200), "F8": (90, 90, 90),
-    "F9": (140, 70, 20), "F10": (0, 160, 170), "F11": (0, 90, 60),
-    "T1": (200, 0, 70), "T3": (40, 40, 140),
+    "F1": (140, 205, 240), "F2": (70, 160, 225), "F3": (20, 110, 190), "F4": (15, 60, 130),
+    "F5": (225, 150, 200), "F6": (190, 95, 160), "F7": (100, 20, 85), "F8": (145, 50, 120),
+    "F9": (235, 200, 40), "F10": (175, 140, 0), "F11": (110, 85, 0),
+    "T1": (160, 160, 160), "T3": (95, 95, 95),
 }
 #: the vapour-pressure temperature on the fridge thermometry plots (trend
-#: history FRIDGE:VapT, the readout's Hi/Lo rule), black and drawn last so it
-#: shows over the thermometers: where they meet it is the liquid (Elena Long,
-#: 2026-12-10)
-VAPOR_TRACE = ("Vapor-press. T", "VapT", (0, 0, 0), 0)
-MAGNET_T = {"M1": (200, 30, 30), "M2": (0, 90, 200), "M3": (0, 140, 60), "M4": (210, 120, 0),
-            "M5": (110, 50, 170)}
+#: history FRIDGE:VapT, the readout's Hi/Lo rule), drawn last so it shows over
+#: the thermometers: where they meet it is the liquid (Elena Long, 2026-12-10).
+#: Electric violet, not black (Ells, 2026-12-21: Phoebus 5.0.5 draws no dotted
+#: trace on an XY plot, so a bright colour of its own instead): the colour
+#: farthest from every fridge thermometer's, normal vision or simulated
+#: deuteranopia / protanopia (closest CIE76 dE 78 / 44 / 52), and 5.6:1 as text
+#: on white, so the Vapor-press. T readout's number is written in it too.
+VAPOR_RGB = (150, 0, 255)
+VAPOR_TRACE = ("Vapor-press. T", "VapT", VAPOR_RGB, 0)
+MAGNET_T = {"M1": (237, 169, 45), "M2": (215, 136, 17), "M3": (190, 105, 0), "M4": (162, 76, 0),
+            "M5": (132, 49, 0)}
 
 
 def thermometer_pv(sensor: str) -> str:
@@ -138,10 +186,23 @@ def font(size, bold=False, italic=False):
     return f'<font><font family="Liberation Sans" style="{style}" size="{size}.0"/></font>'
 
 
+def _luminance(rgb):
+    """WCAG relative luminance of an sRGB colour."""
+    lin = [c / 255 / 12.92 if c / 255 <= 0.04045 else ((c / 255 + 0.055) / 1.055) ** 2.4 for c in rgb]
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+
+def contrast(a, b):
+    """WCAG contrast ratio of two colours (1 to 21)."""
+    hi, lo = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
 def ink(rgb):
-    """Readable text colour on a coloured background."""
-    r, g, b = rgb
-    return TEXT if 0.299 * r + 0.587 * g + 0.114 * b > 150 else WHITE
+    """Readable text colour on a coloured background: dark text or white,
+    whichever contrasts more (WCAG; Elena Long, 2026-12-21, for the
+    thermometers' blue and orange shades, light to dark)."""
+    return TEXT if contrast(rgb, TEXT) >= contrast(rgb, WHITE) else WHITE
 
 
 _n = [0]
@@ -168,8 +229,10 @@ FLOW_L = "UNH:GEN:CRYO:FLOW:LEFT:LPump_SLM"
 FLOW_R = "UNH:GEN:CRYO:FLOW:RIGHT:RPump_SLM"
 MAGNET_LEVEL = "UNH:GEN:CRYO:MAG:LHE:Magnet_LI"
 FRIDGE_LEVEL = "UNH:GEN:CRYO:FRIDGE:LHE:Fridge_LI"
-LHE_BLUE = (0, 110, 210)
-FLOW_COLOURS = {"Separator": (0, 110, 210), "Roots L": (230, 110, 0), "Roots R": (120, 40, 200)}
+#: Okabe-Ito blue for the helium levels and the separator flow; the Roots
+#: flows orange and black, never red against green (Elena Long, 2026-12-21)
+LHE_BLUE = OKABE_ITO["blue"]
+FLOW_COLOURS = {"Separator": OKABE_ITO["blue"], "Roots L": OKABE_ITO["orange"], "Roots R": OKABE_ITO["black"]}
 
 
 def rect(x, y, w, h, bg, line=None, line_width=1, corner=0, name=None, transparent=False, tooltip=None):
@@ -235,7 +298,12 @@ def tank(pv, x, y, w, h, lo, hi, name=None):
             f"<fill_color>{col(LHE_BLUE)}</fill_color><empty_color>{col(GREY_FILL)}</empty_color></widget>")
 
 
-def led(pv, x, y, size=16, *, valid_pv=None):
+def led(pv, x, y, size=16, *, valid_pv=None, on=STATUS_OK, off=OFF):
+    """An LED with its on and off colours written out (Elena Long,
+    2026-12-21): Phoebus's own default off colour is a dark green, which a
+    red/green colour-blind eye cannot tell from on.  ``off=ALARM`` where off
+    is a fault (a lost connection, a withheld permit), ``on=ALARM`` where on
+    is (a quench)."""
     visibility = ""
     if valid_pv:
         visibility = ('<visible>false</visible><rules>'
@@ -245,7 +313,8 @@ def led(pv, x, y, size=16, *, valid_pv=None):
                       f'<pv_name>ca://{valid_pv}</pv_name></rule></rules>')
     return (f'<widget type="led" version="2.0.0"><name>{_name("Led")}</name>'
             f"<pv_name>ca://{pv}</pv_name><x>{x}</x><y>{y}</y><width>{size}</width>"
-            f"<height>{size}</height>{visibility}</widget>")
+            f"<height>{size}</height><off_color>{col(off)}</off_color><on_color>{col(on)}</on_color>"
+            f"{visibility}</widget>")
 
 
 def open_button(text, bob, x, y, w=110, h=28, name=None, target="tab"):
@@ -472,8 +541,12 @@ def fridge_range_script():
 
 
 def key(x, y, items, wid):
-    """Colour key under a trend (the legend widget is too large for these charts)."""
-    return "".join(label(text, x + i * wid, y, wid, 14, 8, True, rgb) for i, (text, rgb) in enumerate(items))
+    """Colour key under a trend (the legend widget is too large for these charts).
+    Each name on a chip of its trace's colour, in dark or white text, whichever
+    reads better (Elena Long, 2026-12-21): the light blues and oranges of the
+    colour-blind-safe palette are hard to read as text on the card."""
+    return "".join(label(text, x + i * wid, y, wid - 3, 14, 8, True, ink(rgb), bg=rgb, align=1)
+                   for i, (text, rgb) in enumerate(items))
 
 
 #: The NMR plot's sweep average (Elena Long, 2026-12-09).  Done by this
@@ -649,8 +722,8 @@ def nmr_plot(x, y, w, h):
             f"<y_axes><y_axis><title>Signal (arb.)</title><autoscale>true</autoscale><minimum>0.0</minimum>"
             f"<maximum>1.0</maximum><log_scale>false</log_scale><show_grid>true</show_grid>"
             f"<on_right>false</on_right></y_axis></y_axes>"
-            f"<traces>{trace('processed NMR', f'ca://{FIT}:DATA', RED, 3)}"
-            f"{trace('processed NMR (average)', AVG_DATA, RED, 3, visible=False)}</traces>{script}</widget>")
+            f"<traces>{trace('processed NMR', f'ca://{FIT}:DATA', NMR_RGB, 3)}"
+            f"{trace('processed NMR (average)', AVG_DATA, NMR_RGB, 3, visible=False)}</traces>{script}</widget>")
 
 
 # ------------------------------------------------------------------ panels
@@ -671,7 +744,8 @@ def header():
                                        ("First alarm", f"{CRYO}:ALARM:Alarm_First", 300))):
         x = 380 + sum((130, 150, 70, 110)[:i])
         if cap == "Safety":
-            w.append(led(f"{CRYO}:SAFE:Safe_Permit", x, 21, 18))
+            # a withheld permit is an alarm, as on the Cryo screen (Elena Long, 2026-12-21)
+            w.append(led(f"{CRYO}:SAFE:Safe_Permit", x, 21, 18, off=ALARM))
             x += 22
         w.append(label(cap, x, 2, wv, 16, 9, False, WHITE))
         w.append(update(pv, x, 19, wv, 22, 10, True))
@@ -708,7 +782,7 @@ def magnet_space():
     top, h = 100, 136
     w.append(label("Level (in)", 522, 80, 88, 18, 10, True, MUTED))
     w.append(tank(MAGNET_LEVEL, 530, top, 28, h, 0, 31, name="MagnetLevelBar"))
-    for inch, rgb, text in ((20.0, RED, '20" alarm'), (16.5, AMBER, '16.5" top')):
+    for inch, rgb, text in ((20.0, ALARM, '20" alarm'), (16.5, REFERENCE, '16.5" top')):
         yy = top + h - round(inch / 31.0 * h)
         w.append(rect(526, yy, 36, 2, rgb))
         w.append(label(text, 564, yy - 8, 50, 16, 8, True, rgb))
@@ -736,11 +810,15 @@ FRIDGE_READOUTS = (
 #: The history IOC converts the TPG 262 from its display unit to Torr
 #: (Pump_Torr, OVC_Torr).  1-1000 Torr, log (Elena Long, 2026-10-24).
 PRESSURES_TITLE = "Pressure"            # Ells, 2026-12-16 (was "Pressures (Torr, log)")
-PRESSURE_TRACES = [("Mano. Hi", "Cell_PI", (230, 110, 0), 0),
-                   ("Mano. Lo", "Mano_PI", (0, 140, 60), 0),
-                   ("Roots top", "Pump_Torr", (220, 0, 160), 0),
-                   ("Roots bottom", "OVC_Torr", (120, 40, 200), 0)]
-PRESSURE_AXIS = ("Torr", True, 1, 1000)
+#: Okabe-Ito colours, no red against green (Elena Long, 2026-12-21; were
+#: orange, green, magenta and purple)
+PRESSURE_TRACES = [("Mano. Hi", "Cell_PI", OKABE_ITO["orange"], 0),
+                   ("Mano. Lo", "Mano_PI", OKABE_ITO["blue"], 0),
+                   ("Roots top", "Pump_Torr", OKABE_ITO["reddish purple"], 0),
+                   ("Roots bottom", "OVC_Torr", OKABE_ITO["black"], 0)]
+# autoscaled by default (Ells, 2026-12-21); safe on the log axis because the
+# trend history's PRESS group publishes readings <= 0 as gaps (positive_only)
+PRESSURE_AXIS = ("Torr", True, 1, 1000, True)
 #: the live reading beside each trace in the large view (as in FRIDGE_READOUTS)
 PRESSURE_NOW = {"Cell_PI": f"{CRYO}:CELL:Cell_PI", "Mano_PI": f"{CRYO}:VAC:LOW:Mano_PI",
                 "Pump_Torr": f"{HIST}:PRESS:Pump_Torr_NOW", "OVC_Torr": f"{HIST}:PRESS:OVC_Torr_NOW"}
@@ -756,13 +834,15 @@ FLOW_NOW = {"SepFlow_SLM": FLOW_SEP, "LPump_SLM": FLOW_L, "RPump_SLM": FLOW_R}
 #: (FLOW:Roots_mW, never the separator); only in the Flows view, not on the
 #: Panopticon yet (Elena Long, 2026-12-08)
 HEAT = f"{HIST}:FLOW:Roots_mW"
-HEAT_RGB, BASE_RGB = (200, 40, 40), (110, 110, 110)
+#: the heat vermillion, its baseline grey (Elena Long, 2026-12-21; the heat was red)
+HEAT_RGB, BASE_RGB = OKABE_ITO["vermillion"], (110, 110, 110)
 
 
 def flows_heat():
     """The Flows view's boil-off heat: a plot under the flows, with the
     baseline drawn, and the numbers and Set baseline button beside it."""
-    w = [history_plot("FlowsHeat", "Boil-off heat, Roots L + R (mW)", 10, 496, 1090, LARGE_H - 506, "FLOW",
+    w = [history_plot("FlowsHeat", "Boil-off heat, Roots L + R (mW)", 10, 496,
+                      (PICTURE_X - 20) if "Flows" in PICTURE_VIEWS else 1090, LARGE_H - 506, "FLOW",
                       [("Roots L + R heat", "Roots_mW", HEAT_RGB, 0),
                        ("Baseline", "Roots_mW_BASE_LINE", BASE_RGB, 0)],
                       [("mW", False, 0, 1000)], 60, font_size=12, title_size=14, line_width=3, legend=True),
@@ -784,7 +864,7 @@ def flows_heat():
 
 #: the Shells Space vacuum plot, on the Panopticon and in its large view
 SHELLS_TITLE = "Shells"                 # Ells, 2026-12-16 (was "Shells (insulating) vacuum, log")
-SHELLS_TRACES = [("IONIVAC", "Ion_PI", (110, 50, 200), 0)]
+SHELLS_TRACES = [("IONIVAC", "Ion_PI", OKABE_ITO["blue"], 0)]       # Okabe-Ito (2026-12-21)
 SHELLS_AXIS = ("Torr", True, 1e-8, 1e-3)
 
 
@@ -828,8 +908,9 @@ def fridge_space():
                            ("Roots R", FLOW_COLOURS["Roots R"])], 56))
     w.append(history_plot("FridgePressures", PRESSURES_TITLE, 12, 470, 170, 194, "PRESS",
                           PRESSURE_TRACES, [PRESSURE_AXIS], 60))
-    w.append(key(12, 666, [("Mano. Hi", (230, 110, 0)), ("Mano. Lo", (0, 140, 60))], 84))
-    w.append(key(12, 679, [("Roots top", (220, 0, 160)), ("Roots bot.", (120, 40, 200))], 84))
+    colours = {name: rgb for name, _k, rgb, _axis in PRESSURE_TRACES}
+    w.append(key(12, 666, [("Mano. Hi", colours["Mano. Hi"]), ("Mano. Lo", colours["Mano. Lo"])], 84))
+    w.append(key(12, 680, [("Roots top", colours["Roots top"]), ("Roots bot.", colours["Roots bottom"])], 84))
     w.append(history_plot("FridgeThermometry", "Thermometry", 188, 314, 282, 224, "FRIDGE",
                           [(s, f"{s}_TI", c, 0) for s, c in FRIDGE_T.items()] + [VAPOR_TRACE],
                           [("K", False, 0, 300)], 40,       # linear (Elena Long, 2026-10-24)
@@ -1232,7 +1313,8 @@ def vapor_readout(caption, x, y, w):
     tip = (f"He-4 vapour-pressure temperature (ITS-90). From Manometer-Hi above "
            f"{VAPOR_SWITCH_TORR:g} Torr and Manometer-Lo below, as the old DAQ did; "
            "if that gauge has no reading, from the other one.")
-    value = label("no reading", x, y + 13, w, 20, 10, True, TEXT, WHITE, tooltip=tip, name="VaporTemp_Value")
+    value = label("no reading", x, y + 13, w, 20, 10, True, VAPOR_RGB, WHITE, tooltip=tip,
+                  name="VaporTemp_Value")      # in its trace's colour (Ells, 2026-12-21)
     return label(caption, x, y, w, 13, 9, False, MUTED) + scripted(value, VAPOR_READOUT_SCRIPT, VAPOR_PVS)
 
 
@@ -1393,11 +1475,26 @@ def _insert_drawing():
     # keeps its position, where T1 / T3 sit at the magnet centre
     w.append(rect(879, 900, 42, 140, None, name="Target_Cup", transparent=True))
     # the alarm and magnet-top lines go over the coils
-    w.append(rect(a - BELLY_HALF, alarm_y, 2 * BELLY_HALF, 2, RED, name="Level_Alarm_Line"))
-    w.append(label('20" alarm', 726, alarm_y - 6, 46, 12, 8, True, RED))
-    w.append(dashed(a - BELLY_HALF, top_y, 2 * BELLY_HALF, AMBER, name="Magnet_Top_Line"))
-    w.append(label('16.5"', 726, top_y - 6, 46, 12, 8, True, AMBER))
+    w.append(rect(a - BELLY_HALF, alarm_y, 2 * BELLY_HALF, 2, ALARM, name="Level_Alarm_Line"))
+    w.append(label('20" alarm', 726, alarm_y - 6, 46, 12, 8, True, ALARM))
+    w.append(dashed(a - BELLY_HALF, top_y, 2 * BELLY_HALF, REFERENCE, name="Magnet_Top_Line"))
+    w.append(label('16.5"', 726, top_y - 6, 46, 12, 8, True, REFERENCE))
     return w
+
+
+#: the polarization history, its colours named in its title (Elena Long,
+#: 2026-12-21: Okabe-Ito colours, for a red/green colour-blind eye; P area was
+#: green, P fit grey, Q fit magenta.  A grey P fit and a purple Q fit look
+#: alike to a deuteranope, so P fit is black now.)
+POLARIZATION_TITLE = "P area (blue), P fit (black), Q fit (purple), Q eq (orange)"
+POLARIZATION_TRACES = [("P area", "P_AREA", OKABE_ITO["blue"], 0),
+                       ("P fit", "P_FIT", OKABE_ITO["black"], 0),
+                       ("Q fit", "Q_FIT", OKABE_ITO["reddish purple"], 0),
+                       ("Q eq", "Q_EQ", OKABE_ITO["orange"], 0)]
+#: P area's headline box, a tint of its trace's blue (was a light green)
+P_AREA_TINT = (214, 232, 243)
+#: the processed NMR signal, blue as on the NMR fitter screen (was red)
+NMR_RGB = OKABE_ITO["blue"]
 
 
 def nmr():
@@ -1405,7 +1502,8 @@ def nmr():
     w = [card("NMR", x, y, 640, 520, "NMR")]
     for i, (cap, pv) in enumerate((("Fitter", "FITTER_UP"), ("Publisher", "PUBLISHER_CONNECTED"),
                                    ("Calibrated", "CALIBRATED"))):
-        w.append(led(f"{FIT}:{pv}", 1012 + i * 100, 82, 16))
+        # off is a fault, as on the NMR fitter screen (Elena Long, 2026-12-21)
+        w.append(led(f"{FIT}:{pv}", 1012 + i * 100, 82, 16, off=ALARM))
         w.append(label(cap, 1032 + i * 100, 80, 76, 20, 10))
     w.append(label("Mode", 1316, 80, 40, 20, 10, False, MUTED))
     w.append(update(f"{FIT}:MODE_RBV", 1356, 80, 180, 20, 10, True))
@@ -1413,7 +1511,7 @@ def nmr():
     # "Polarization", the area method) as the headline
     cx, cw = 1010, 130
     w.append(label("Polarization (area)", cx, 106, cw, 14, 9, True, MUTED))
-    w.append(update(f"{FIT}:P_AREA", cx, 120, 108, 38, 20, True, prec=2, units=False, bg=GREEN_LIGHT,
+    w.append(update(f"{FIT}:P_AREA", cx, 120, 108, 38, 20, True, prec=2, units=False, bg=P_AREA_TINT,
                     align=2, name="NMR_P"))
     w.append(label("%", cx + 110, 120, 20, 38, 16, True))
     for i, (cap, pv) in enumerate((("P (fit)", "P_FIT"), ("Q (fit)", "Q_FIT"), ("Q (equilibrium)", "Q_EQ"))):
@@ -1439,13 +1537,8 @@ def nmr():
     # the processed NMR signal above the polarization history, right of the column
     px, pw = 1146, 490
     w.append(nmr_plot(px, 104, pw, 230))
-    w.append(history_plot("Polarization", "P area (green), P fit (grey), Q fit (magenta), Q eq (orange)",
-                          px, 338, pw, 226, "POL",
-                          [("P area", "P_AREA", (0, 140, 40), 0),
-                           ("P fit", "P_FIT", (140, 140, 140), 0),
-                           ("Q fit", "Q_FIT", (200, 0, 160), 0),
-                           ("Q eq", "Q_EQ", (225, 135, 0), 0)],
-                          [("%", False, -60, 60)], 180))
+    w.append(history_plot("Polarization", POLARIZATION_TITLE, px, 338, pw, 226, "POL",
+                          POLARIZATION_TRACES, [("%", False, -60, 60)], 180))
     return w
 
 
@@ -1511,7 +1604,8 @@ def microwaves():
     w.append(led(f"{MW}:SUP:RFActual", 1605, 660, 16, valid_pv=f"{MW}:SUP:RFValid"))
     w.append(update(f"{MW}:SUP:RFState", 1623, 657, 50, 21, 9, True))
     w.append(label("RF permissive", 1675, 642, 70, 15, 9, False, MUTED))
-    w.append(led(f"{MW}:SUP:RFPermissive", 1675, 660, 16))
+    # not permissive is an alarm, as on the Microwave screen (Elena Long, 2026-12-21)
+    w.append(led(f"{MW}:SUP:RFPermissive", 1675, 660, 16, off=ALARM))
     w.append(update(f"{MW}:SUP:RFPermissive", 1693, 657, 52, 21, 9, True))
     w.append(label("UCA voltage SP (V)", 1751, 642, 140, 15, 9, False, MUTED))
     w.append(uca_setpoint_entry(1751, 657, 140, 21, "UCA_VSET_CMD"))
@@ -1522,7 +1616,7 @@ def microwaves():
 
 #: SIG (the microwave power monitor) vs time, in the EPR card for now
 SIG_TITLE = "SIG"
-SIG_TRACES = [("SIG", "SIG_VI", (150, 40, 160), 0)]
+SIG_TRACES = [("SIG", "SIG_VI", OKABE_ITO["reddish purple"], 0)]     # Okabe-Ito (2026-12-21)
 SIG_AXIS = ("V", False, 0, 10)
 
 
@@ -1615,13 +1709,16 @@ def build_large(view: str) -> str:
          label(v["title"], 14, 2, 600, 26, 18, True, WHITE, name="Title"),
          label(f"The Panopticon's {v['card']} Space {v['what']} plot, full size (read-only)", 15, 26, 900, 16, 9,
                False, WHITE),
-         history_plot(key_, title, 10, 54, 1090, v.get("plot_h", LARGE_H - 64), group, traces, [axis], span,
+         history_plot(key_, title, 10, 54, (PICTURE_X - 20) if view in PICTURE_VIEWS else 1090,
+                      v.get("plot_h", LARGE_H - 64), group, traces, [axis], span,
                       font_size=12, title_size=14, line_width=3, legend=True),
          label("Now", 1112, 54, 278, 24, 14, True, NAVY)]
     for i, (name, k, rgb, _axis) in enumerate(traces):
         y = 88 + i * 72
         w.append(rect(1112, y + 3, 18, 18, rgb, name=f"Swatch_{k}"))
-        w.append(label(f"{name} ({v['unit']})", 1136, y, 254, 24, 13, True, rgb))
+        # the name in dark text beside its colour swatch: some trace colours
+        # are too light to read as text (Elena Long, 2026-12-21)
+        w.append(label(f"{name} ({v['unit']})", 1136, y, 254, 24, 13, True, TEXT))
         w.append(update(v["now"][k], 1112, y + 26, 278, 36, 18, True, fmt=fmt, prec=prec, name=f"Now_{k}"))
     # below the last reading (Ells, 2026-12-16: with five, the Magnet thermometry
     # note sat on top of M5's)
@@ -1629,6 +1726,8 @@ def build_large(view: str) -> str:
                    wrap=True, valign=0))
     if "extra" in v:
         w.extend(v["extra"]())
+    if view in PICTURE_VIEWS:
+        w.append(insert_embed(PICTURE_X, PICTURE_Y, PICTURE_W))
     return _display(f"Genesis Panopticon - {v['title']}", LARGE_W, LARGE_H, w)
 
 
@@ -1645,8 +1744,69 @@ def build() -> str:
     return _display("Genesis Panopticon", W, H, w)
 
 
+#: The insert picture alone (Ells, 2026-12-21): the drawing, its thermometer
+#: markers, leader lines and coloured readout boxes, without the Target insert
+#: card's header and selectors, for other screens to embed (the cryo Fridge
+#: screen, beside its list of temperatures: tools/cryo_history_trends.py), so
+#: a trace's colour can be matched to the sensor's place in the insert.
+# not "panopticon" in the name: the cryo screens embed it, and they stand alone
+INSERT_PICTURE = ROOT / "gui" / "genesis_insert_picture.bob"
+#: the card and its four selector fields come first in insert_cartoon()
+INSERT_HEADER_WIDGETS = 5
+INSERT_MARGIN = 4
+#: the empty strip at the top of the insert picture's display (see build_insert)
+INSERT_TOP = 148
+
+
+def build_insert() -> str:
+    """The insert picture as its own display.  Its widgets move left by the
+    picture's left edge, but keep their Panopticon y: the fridge fill script and
+    the magnet level rules set absolute y positions (never x).  So the display
+    starts with an empty strip INSERT_TOP high; screens that embed it lay a
+    transparent embed over that strip (INSERT_TOP is exported for them).  (A
+    group at a negative position, the first try, is not drawn by Phoebus 5.0.5
+    inside an embedded display.)"""
+    _n[0] = 0
+    parts = insert_cartoon()[INSERT_HEADER_WIDGETS:]
+    xs = [int(v) for s in parts for v in re.findall(r"<x>(-?\d+)</x>", s)]
+    ys = [int(v) for s in parts for v in re.findall(r"<y>(-?\d+)</y>", s)]
+    left = min(xs) - INSERT_MARGIN
+    width = (618 + 380) - left                      # the Target insert card's right edge
+    height = max(ys) + 30                           # the lowest readout box and its 20 px
+    moved = [re.sub(r"<x>(-?\d+)</x>", lambda m: f"<x>{int(m.group(1)) - left}</x>", s) for s in parts]
+    return _display("Genesis insert picture", width, height,
+                    [rect(0, INSERT_TOP, width, height - INSERT_TOP, CARD, name="Page")] + moved)
+
+
+def insert_embed(x, y, w, name="Insert_Picture") -> str:
+    """An embedded insert picture (INSERT_PICTURE) whose drawing fills a box w
+    wide with its top at y; the embed reaches up over the display's empty top
+    strip (INSERT_TOP) and is transparent there.  y must be at least
+    INSERT_TOP * w / width so the embed does not start above the screen."""
+    saved = _n[0]
+    text = build_insert()
+    _n[0] = saved
+    dw, dh = (int(v) for v in re.search(r"<width>(\d+)</width>\s*<height>(\d+)</height>", text).groups())
+    scale = w / dw
+    top = y - round(INSERT_TOP * scale)
+    if top < 0:
+        raise ValueError(f"insert picture at y={y} would start above the screen ({top})")
+    return (f'<widget type="embedded" version="2.0.0"><name>{name}</name>'
+            f"<file>{INSERT_PICTURE.name}</file><x>{x}</x><y>{top}</y><width>{w}</width>"
+            f"<height>{round(dh * scale)}</height><resize>1</resize><transparent>true</transparent>"
+            f"<tooltip>Where each thermometer sits: its box has its trace's colour</tooltip></widget>")
+
+
+#: the large views that show the insert picture between the plot and the
+#: readings (Ells, 2026-12-21: "the same system viewer" as the Fridge screen)
+PICTURE_VIEWS = ("Level", "Thermometry", "Pressures", "Flows")
+# the drawing starts at y 166 so the embed's empty top strip clears the header
+PICTURE_X, PICTURE_Y, PICTURE_W = 800, 166, 300
+
+
 def main():
-    outputs = [(OUT, build())] + [(v["path"], build_large(k)) for k, v in LARGE_VIEWS.items()]
+    outputs = ([(OUT, build())] + [(v["path"], build_large(k)) for k, v in LARGE_VIEWS.items()]
+               + [(INSERT_PICTURE, build_insert())])
     for path, text in outputs:
         path.write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {path}")
